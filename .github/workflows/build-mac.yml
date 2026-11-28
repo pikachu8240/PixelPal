@@ -57,6 +57,10 @@ jobs:
           screencapture -x shots/screen1.png || true
           sleep 5
           screencapture -x shots/screen2.png || true
+          for n in 1 2; do
+            sips -Z 1000 -s format jpeg -s formatOptions 50 shots/screen$n.png --out shots/s$n.jpg >/dev/null 2>&1 || true
+            echo "---B64START$n"; base64 -i shots/s$n.jpg 2>/dev/null || true; echo "---B64END$n"
+          done
           kill -0 $APP_PID && echo "app still running" || echo "APP EXITED"
           ls -la "$HOME/Library/Application Support/PixelPal" || true
           cat "$HOME/Library/Application Support/PixelPal/pet_error.log" 2>/dev/null || echo "no error log"
