@@ -157,6 +157,7 @@ import math
 import os
 import random
 import re
+import shutil
 import sys
 import time
 import traceback
@@ -199,7 +200,7 @@ except Exception:
     cv2 = None
 
 APP_NAME = "Pixel Pal"
-APP_VERSION = "v27"
+APP_VERSION = "v28"
 HERE = (os.path.dirname(sys.executable) if getattr(sys, "frozen", False)
         else os.path.dirname(os.path.abspath(__file__)))
 # Installed copies keep their data outside the program folder, so updating, re-installing or moving the
@@ -8859,6 +8860,15 @@ class PetWindow:
                 return tx
         return random.uniform(self.min_x, self.max_x)
 
+    def patrol(self, speed):
+        """A walk action really walks: the pet moves along the screen and turns back at the edges."""
+        nx = self.x + 1.4 * max(speed, 0.5) * self.scale / 4 * self.dir
+        if nx <= self.min_x or nx >= self.max_x:
+            self.dir = -self.dir
+            nx = min(max(nx, self.min_x), self.max_x)
+        self.x = nx
+        self.move()
+
     def walk_to(self, tx, speed):
         step = 1.4 * max(speed, 0.5) * self.scale / 4
         if abs(tx - self.x) <= step:
@@ -9011,6 +9021,8 @@ class PetWindow:
             pose = self.meet_pose(speed)
         elif self.action and now < self.action_until:
             pose = self.action
+            if pose == "walk":
+                self.patrol(speed)
         elif self.perch:
             if now >= self.perch_until:
                 self.leave_perch(quiet=True)
@@ -18191,8 +18203,248 @@ def show_splash(seconds=2.6):
         pass
 
 
+SELFTEST_REPORT = os.path.join(DATA_DIR, "selftest_report.txt")
+
+
+def run_selftest():
+    """Checks every feature that can run without a person at the mouse or keyboard, writes
+    selftest_report.txt (PASS / FAIL per check, SKIP for the checks that need a real person) and exits.
+    Started with the environment variable PIXELPAL_SELFTEST=1."""
+    rows = []                       # (status, name, detail)
+    state = {}
+
+    def check(name, fn):
+        try:
+            ok, detail = fn()
+            rows.append(("PASS" if ok else "FAIL", name, str(detail)))
+        except Exception as e:
+            rows.append(("FAIL", name, f"exception: {e!r}"))
+            log_error()
+
+    def skip(name, why):
+        rows.append(("SKIP", name, why))
+
+    def pump(sec):
+        end = time.time() + sec
+        while time.time() < end:
+            state["app"].root.update()
+            time.sleep(0.02)
+
+    # ---- data and files
+    def t_data_dir():
+        probe = os.path.join(DATA_DIR, "selftest_probe.tmp")
+        with open(probe, "w", encoding="utf-8") as f:
+            f.write("ok")
+        os.remove(probe)
+        return True, DATA_DIR
+    check("data folder is writable", t_data_dir)
+
+    def t_app():
+        state["app"] = App()
+        state["app"].apply_alpha()
+        return True, f"version {APP_VERSION}, lang {state['app'].store.get('lang')}"
+    check("app window and settings start", t_app)
+
+    def t_save_load():
+        app = state["app"]
+        stamp = f"selftest-{int(time.time())}"
+        app.store["selftest_stamp"] = stamp
+        app.save(quiet=True)
+        ok = load_store().get("selftest_stamp") == stamp
+        app.store.pop("selftest_stamp", None)
+        app.save(quiet=True)
+        return ok, f"saved and reloaded: {ok}"
+    if "app" in state:
+        check("save and reload data (pet_data.json)", t_save_load)
+
+    def t_backup():
+        p = make_backup(force=True)
+        return bool(p) and os.path.exists(p), p or "no backup made"
+    check("manual backup of data", t_backup)
+
+    def t_update_protect():
+        protect_data_on_update()
+        return True, f"backups kept: {len(list_backups())}"
+    check("update protection runs without error", t_update_protect)
+
+    def t_sounds():
+        if not IS_MAC:
+            return True, "not macOS: this check is for the Mac build"
+        prepare_sounds()
+        made = [n for n in SOUND_SPECS if os.path.exists(os.path.join(SOUND_DIR, n + ".wav"))]
+        play_sound({"sounds": True}, "chime")
+        ok = len(made) == len(SOUND_SPECS) and (shutil.which("afplay") is not None or not IS_MAC)
+        return ok, f"{len(made)}/{len(SOUND_SPECS)} sound files, afplay found: {shutil.which('afplay') is not None}"
+    check("sound files are made and played", t_sounds)
+
+    # ---- Mac system readings
+    def t_idle():
+        v = seconds_since_input()
+        return isinstance(v, (int, float)) and v >= 0, f"idle {float(v):.1f} s"
+    check("idle time (ioreg HIDIdleTime) reads", t_idle)
+
+    def t_frontmost():
+        v = foreground_title()
+        return isinstance(v, str), f"frontmost app: {v!r}"
+    check("frontmost app name (lsappinfo) reads", t_frontmost)
+
+    def t_battery():
+        v = battery_status()
+        return isinstance(v, tuple) and len(v) == 2, f"battery: {v} (None means no battery, normal on a Mac mini / VM)"
+    check("battery reading (pmset) runs", t_battery)
+
+    def t_boot():
+        if not IS_MAC:
+            return True, "not macOS"
+        out = _run_text(["sysctl", "-n", "kern.boottime"]).strip()
+        return bool(out), out[:80] or "empty"
+    check("boot time (sysctl) reads", t_boot)
+
+    def t_internet():
+        return True, f"internet reachable from this machine: {internet_ok()}"
+    check("internet check runs", t_internet)
+
+    # ---- the window and the pet (needs a real Tk window; the macOS runner has one)
+    def t_work_area():
+        l, t, r, b = work_area(state["app"].root)
+        return all(isinstance(v, int) for v in (l, t, r, b)) and r > l and b > t, f"work area {(l, t, r, b)}"
+
+    def t_pets():
+        app = state["app"]
+        if not app.pets:
+            app.start_pets()
+        pump(1.5)
+        if not app.pets:
+            return False, "no pet window appeared"
+        state["pet"] = next(iter(app.pets.values()))
+        return True, f"pet windows: {len(app.pets)}"
+
+    if "app" in state:
+        check("work area (above Dock) is read", t_work_area)
+        check("pet window opens", t_pets)
+
+    if "pet" in state:
+        pet = state["pet"]
+
+        def t_visible():
+            pump(1)
+            return bool(pet.win.winfo_viewable()), f"viewable: {bool(pet.win.winfo_viewable())}"
+        check("pet is visible on screen", t_visible)
+
+        def t_transparent():
+            if not IS_MAC:
+                return True, "not macOS: this check is for the Mac build"
+            v = pet.win.attributes("-transparent")
+            return bool(v) and str(v) not in ("0", ""), f"-transparent = {v}"
+        check("pet background is see-through (window setting)", t_transparent)
+
+        def t_position():
+            app = state["app"]
+            sw, sh = app.root.winfo_screenwidth(), app.root.winfo_screenheight()
+            pump(1)
+            x, y = pet.win.winfo_rootx(), pet.win.winfo_rooty()
+            w, h = pet.win.winfo_width(), pet.win.winfo_height()
+            ok = w > 1 and h > 1 and 0 <= x < sw and 0 <= y < sh
+            return ok, f"screen {sw}x{sh}, window at ({x},{y}) size {w}x{h}"
+        check("pet window is inside the screen", t_position)
+
+        def t_above_dock():
+            l, t, r, b = work_area(state["app"].root)
+            return pet.ground_y <= b + 1, f"pet ground y={pet.ground_y:.0f}, Dock/taskbar top={b}"
+        check("pet stands above the Dock/taskbar", t_above_dock)
+
+        def t_walk():
+            pet.do_action("walk", 4.0)
+            x0 = pet.x
+            pump(4.5)
+            x1 = pet.x
+            return abs(x1 - x0) > 1, f"x {x0:.0f} -> {x1:.0f}"
+        check("pet walks along the screen", t_walk)
+
+        def t_intents():
+            app = state["app"]
+            total, bad = 0, []
+            for lang in LANGS:
+                for keys, _ in SUGGEST[lang]:
+                    total += 1
+                    msg = keys[0]
+                    got = []
+                    try:
+                        pet.handle_message(msg, on_reply=lambda r, g=got: g.append(r))
+                        end = time.time() + 8
+                        while not got and time.time() < end:
+                            app.root.update()
+                            time.sleep(0.02)
+                        if not (got and isinstance(got[0], str) and got[0].strip()):
+                            bad.append(f"{lang}:{msg} no reply")
+                    except Exception as e:
+                        bad.append(f"{lang}:{msg} {e!r}")
+                    pump(0.2)
+            detail = f"{total - len(bad)}/{total} chat topics answered"
+            if bad:
+                detail += " | failed: " + "; ".join(bad[:8])
+            return not bad, detail
+        check("every built-in chat topic gets an answer", t_intents)
+
+        def t_talk_bar(text, lang):
+            got = []
+            state["app"].talk_to_pet(text, on_reply=lambda r: got.append(r))
+            end = time.time() + 15
+            while not got and time.time() < end:
+                state["app"].root.update()
+                time.sleep(0.02)
+            return bool(got), (f"{text!r} -> {got[0][:60]!r}" if got else f"{text!r}: no reply in 15 s")
+        check("talk bar (Arabic) answers", lambda: t_talk_bar("عامل ايه؟", "ar"))
+        check("talk bar (English) answers", lambda: t_talk_bar("hello, how are you?", "en"))
+
+    # ---- checks that need a person (cannot be automated on a CI machine)
+    skip("drag the pet with the mouse", "needs a person: press on the pet and move it")
+    skip("type in the chat box with the keyboard", "needs a person: focus the box and type")
+    skip("parachute from a height", "needs a person: drag the pet up and let go")
+    skip("transparency over a real wallpaper", "needs a person: look at the pet on a coloured desktop")
+    skip("sits on top of a window", "not built for macOS yet")
+    skip("music detection, typing counter, tray icon, lid events, run at login", "not built for macOS yet")
+
+    # ---- close and read the error log
+    def t_errors():
+        if not os.path.exists(LOG_PATH):
+            return True, "no error log"
+        txt = open(LOG_PATH, encoding="utf-8", errors="replace").read()
+        return not txt.strip(), (f"error log has {len(txt.splitlines())} lines: {txt[-300:]!r}" if txt.strip() else "error log is empty")
+    check("no errors were written to the error log", t_errors)
+
+    if "app" in state:
+        try:
+            state["app"].root.destroy()
+        except Exception as e:
+            rows.append(("FAIL", "app closes cleanly", repr(e)))
+
+    passed = sum(1 for r in rows if r[0] == "PASS")
+    failed = sum(1 for r in rows if r[0] == "FAIL")
+    skipped = sum(1 for r in rows if r[0] == "SKIP")
+    lines = [f"Pixel Pal {APP_VERSION} self-test",
+             f"Platform: {sys.platform} | Python {sys.version.split()[0]} | Tk {tk.TkVersion} | {time.strftime('%Y-%m-%d %H:%M:%S')}",
+             ""]
+    lines += [f"[{st}] {name}: {detail}" for st, name, detail in rows]
+    lines += ["", f"Result: {passed} PASS, {failed} FAIL, {skipped} SKIP (SKIP = needs a person at the mouse or keyboard)"]
+    text = "\n".join(lines)
+    try:
+        with open(SELFTEST_REPORT, "w", encoding="utf-8") as f:
+            f.write(text + "\n")
+    except OSError:
+        pass
+    print("SELFTEST_BEGIN")
+    print(text)
+    print("SELFTEST_END", flush=True)
+    sys.stdout.flush()
+    os._exit(0)
+
+
 def main():
     make_dpi_aware()
+    if os.environ.get("PIXELPAL_SELFTEST") == "1":
+        run_selftest()
+        return
     try:
         # The welcome splash is off by default: on Python 3.14 its images were freed after its
         # Tk window closed ("main thread is not in main loop") and the program aborted at start.

@@ -47,6 +47,21 @@ jobs:
             pixel_pal.py
           codesign --force --deep --sign - dist/PixelPal.app
           codesign --verify --deep dist/PixelPal.app && echo "signed (ad-hoc)"
+      - name: Self-test (every check that runs without a person)
+        run: |
+          mkdir -p shots
+          rm -rf "$HOME/Library/Application Support/PixelPal"
+          PIXELPAL_SELFTEST=1 dist/PixelPal.app/Contents/MacOS/PixelPal > shots/selftest_stdout.txt 2>&1 &
+          ST_PID=$!
+          for i in $(seq 1 150); do
+            grep -q SELFTEST_END shots/selftest_stdout.txt 2>/dev/null && break
+            sleep 2
+          done
+          kill $ST_PID 2>/dev/null || true
+          cp "$HOME/Library/Application Support/PixelPal/selftest_report.txt" shots/ 2>/dev/null || echo "no report file"
+          sed -n '/SELFTEST_BEGIN/,/SELFTEST_END/p' shots/selftest_stdout.txt || true
+          echo "=== report file ==="
+          cat shots/selftest_report.txt 2>/dev/null || true
       - name: Smoke test (launch, screenshot, check data)
         run: |
           mkdir -p shots
