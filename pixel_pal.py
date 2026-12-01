@@ -8,6 +8,15 @@ walk along the top of the taskbar, react to what you are doing, and talk to you 
 Click a character to chat, double-click it to make it jump, right-click it for its menu,
 and drop a file on it to hear what it thinks. Ctrl+Alt+P hides or shows the characters from anywhere.
 
+New in v29:
+  - Gallery of 200 characters (jobs, sport, fantasy & heroes, kids, young, grown-ups, elders); Miss Shaimaa upgraded
+  - Many more styles: 12 hairstyles, 5 beard styles, 17 tops, 18 accessories, face marks, shoes, capes, wings, backpacks
+  - Undo / Redo (Ctrl+Z / Ctrl+Y) in the character editor
+  - Birthday: set your birthday in Settings and the characters wear a party hat and blow a party horn that day
+  - Models page: paste any API key (Gemini, Claude, OpenAI, OpenRouter, Groq, xAI, DeepSeek, local servers...),
+    see the active model, tokens, time and cost per model, add or remove models
+  - Photo face detection and exact equation solving are bundled in the installer (no more yellow dots)
+
 New in v27:
   - Pixel Pal now runs on macOS too (same features: characters, chat, games, calendar; music and typing
     detection, window perching and the tray icon are Windows only). Data lives in
@@ -21,7 +30,7 @@ New in v25:
   - The characters talk Egyptian Arabic: 147 conversation topics with 530+ replies (greetings, how are you and
     the answers to it, feelings, study, football, family, advice, riddles...), follow-ups to "yes / no / why / more",
     and a few Franco-Arabic phrases (ezayak, shokran...)
-  - Gallery grows to 100 characters, including Miss Shaimaa, Besant and 23 more
+  - Gallery grows to 100 characters, including Miss Shaimaa, Besant and 23 more (v29: 200)
   - The windows show the name "Pixel Pal" without the version number (v24)
 
 New in v23:
@@ -166,6 +175,7 @@ import threading
 import wave
 import socket
 import subprocess
+import urllib.error
 import urllib.parse
 import urllib.request
 import collections
@@ -200,7 +210,7 @@ except Exception:
     cv2 = None
 
 APP_NAME = "Pixel Pal"
-APP_VERSION = "v28"
+APP_VERSION = "v29"
 HERE = (os.path.dirname(sys.executable) if getattr(sys, "frozen", False)
         else os.path.dirname(os.path.abspath(__file__)))
 # Installed copies keep their data outside the program folder, so updating, re-installing or moving the
@@ -279,17 +289,32 @@ AR_FONT = UI_FONT
 WOOD, WOOD_L, WOOD_D = "#9a6a3c", "#c0905a", "#6e4826"
 
 GENDERS = ["male", "female"]
-HAIR_STYLES = ["short", "curly", "long", "bun", "spiky", "ponytail", "buzz", "hijab", "hijab_turban", "hijab_long"]
+HAIR_STYLES = ["short", "curly", "long", "bun", "spiky", "ponytail", "buzz", "hijab", "hijab_turban", "hijab_long",
+               "afro", "mohawk", "pigtails", "braid", "bob", "side_part", "messy", "slick", "undercut", "bald",
+               "twin_buns", "wavy"]
+FEMALE_HAIR = ("long", "bun", "ponytail", "bob", "pigtails", "braid", "twin_buns", "wavy")       # not offered to men
+MALE_HAIR = ("buzz", "spiky", "mohawk", "side_part", "slick", "undercut", "bald")                # not offered to women
 HIJABS = ("hijab", "hijab_turban", "hijab_long")
 TOP_STYLES = ["hoodie", "shirt", "polo", "sweater", "jersey", "vest", "jacket", "suit", "labcoat", "galabeya",
-              "dress", "abaya", "chef", "uniform", "scrubs", "overalls", "pilot", "firefighter", "apron", "tracksuit"]
-BOTTOM_STYLES = ["pants", "jeans", "shorts", "skirt", "long_skirt"]
-FACIAL_HAIR = ["none", "beard", "stubble", "mustache"]
+              "dress", "abaya", "chef", "uniform", "scrubs", "overalls", "pilot", "firefighter", "apron", "tracksuit",
+              "striped", "turtleneck", "cardigan", "denim", "leather", "puffer", "hawaiian", "blazer", "gown", "wizard",
+              "karate", "space", "raincoat", "referee", "superhero", "tank", "kimono"]
+ROBES = ("abaya", "galabeya", "gown", "wizard", "kimono")
+BOTTOM_STYLES = ["pants", "jeans", "shorts", "skirt", "long_skirt", "cargo", "trackpants", "ripped", "pleated", "capri"]
+BOTTOM_ALIAS = {"cargo": "pants", "trackpants": "pants", "ripped": "jeans", "pleated": "skirt", "capri": "shorts"}
+FACIAL_HAIR = ["none", "beard", "stubble", "mustache", "goatee", "handlebar", "long_beard", "sideburns", "chinstrap"]
 ACCESSORIES = ["none", "glasses", "sunglasses", "cap", "beanie", "headphones", "bow", "crown", "chef_hat", "hard_hat",
-               "police_cap", "pilot_cap", "nurse_cap", "grad_cap", "fire_helmet"]
+               "police_cap", "pilot_cap", "nurse_cap", "grad_cap", "fire_helmet",
+               "party_hat", "top_hat", "cowboy", "beret", "santa_hat", "headband", "flower", "bandana", "taqiyah",
+               "wizard_hat", "round_glasses", "monocle", "mask", "eyepatch", "cat_ears", "bunny_ears", "halo", "sailor"]
 HATS = ("cap", "beanie", "crown", "chef_hat", "hard_hat", "police_cap", "pilot_cap", "nurse_cap", "grad_cap",
-        "fire_helmet")
-NECKS = ["none", "stethoscope", "lanyard", "medal", "camera", "whistle"]
+        "fire_helmet", "party_hat", "top_hat", "cowboy", "beret", "santa_hat", "bandana", "taqiyah", "wizard_hat",
+        "sailor")
+NECKS = ["none", "stethoscope", "lanyard", "medal", "camera", "whistle",
+         "bowtie", "tie", "pearls", "pendant", "lei", "star_badge", "dog_tags", "muffler", "bell"]
+FACE_MARKS = ["none", "freckles", "mole", "scar", "rosy", "bandaid"]
+SHOE_STYLES = ["sneakers", "boots", "sandals", "formal"]
+BACKS = ["none", "backpack", "cape", "wings"]
 AGES = ["adult", "kid"]
 POSES = ["walk", "stand", "sit", "chill", "dance", "sleep", "wave"]
 MOUTHS = ["smile", "flat", "frown"]
@@ -315,6 +340,7 @@ DEFAULT_PARTS = {
     "hijab_color": "#6b4f8a",
     "scarf": "",
     "neck": "none", "age": "adult",
+    "face_mark": "none", "shoe_style": "sneakers", "back": "none",
 }
 LOOK_KEYS = tuple(DEFAULT_PARTS)
 DEFAULT_BEHAVIOR = {"on_desktop": True, "actions": {k: True for k in ACTION_KEYS},
@@ -401,7 +427,7 @@ BADGE_CATS = [
     ("time", "📅", "الوقت والمناسبات", "Time & occasions",
      ["days7", "days30", "days100", "owl", "early", "ramadan", "eid", "event1", "events10"]),
 ]
-GALLERY_CATS = ["all", "kid", "young", "adult", "elder", "jobs"]
+GALLERY_CATS = ["all", "kid", "young", "adult", "elder", "jobs", "sport", "fun"]
 # (Arabic name, English name, category, Arabic tag line, English tag line, parts)
 GALLERY = [
     # ---- jobs ----
@@ -641,8 +667,9 @@ GALLERY = [
       "top": "#f2d0e0", "bottom_style": "long_skirt", "bottom": "#3b5ea8"}),
     # ---- v25: 25 more (Miss Shaimaa, Besant and friends) ----
     ("ميس شيماء", "Miss Shaimaa", "jobs", "مدرّسة إنجليزي، بتشجّع كل طالب", "English teacher who cheers every student",
-     {"gender": "female", "hair_style": "hijab", "hijab_color": "#2f6f73", "accessory": "glasses",
-      "top_style": "jacket", "top": "#e8d5b5", "bottom_style": "long_skirt", "bottom": "#3b3b4f", "neck": "lanyard", "skin": "#eabf94"}),
+     {"gender": "female", "hair_style": "hijab", "hijab_color": "#2f6f73", "accessory": "round_glasses",
+      "top_style": "blazer", "top": "#e8d5b5", "bottom_style": "long_skirt", "bottom": "#3b3b4f", "neck": "lanyard",
+      "skin": "#eabf94", "face_mark": "rosy", "shoe_style": "formal", "shoes": "#3b3b4f"}),
     ("الدكتور وائل", "Dr. Wael the dentist", "jobs", "دكتور أسنان، ابتسامته أول علاج", "Dentist whose smile is the first treatment",
      {"hair_style": "short", "hair_color": "#2b1d14", "facial_hair": "stubble", "accessory": "glasses", "top_style": "labcoat",
       "top": "#9fd3e6", "bottom": "#2f3b55", "neck": "lanyard", "skin": "#e0ac7e"}),
@@ -719,6 +746,221 @@ GALLERY = [
      {"hair_style": "short", "hair_color": "#d8d8d8", "facial_hair": "mustache", "top_style": "galabeya",
       "top": "#6b8a8a", "skin": "#a86b45"}),
 ]
+# ---- v29: 100 more characters (jobs, sport, fun, family) ----
+def _g(ar, en, cat, tar, ten, **parts):
+    return (ar, en, cat, tar, ten, parts)
+
+
+GALLERY += [
+    # ---- jobs ----
+    _g("المحامي كريم", "Lawyer Karim", "jobs", "بيترافع بهدوء وبدلة شيك", "Argues calmly in a sharp suit",
+       hair_style="slick", hair_color="#1d1410", accessory="glasses", top_style="suit", top="#2b2f3e", bottom="#2b2f3e", neck="tie", shoe_style="formal", shoes="#222222"),
+    _g("المحامية سلمى", "Lawyer Salma", "jobs", "بتحب الحق وبتدافع عنه", "Loves justice and defends it",
+       gender="female", hair_style="bob", hair_color="#3a2418", top_style="blazer", top="#3a3f55", bottom_style="pleated", bottom="#2b2f3e", neck="pearls", shoe_style="formal", shoes="#222222"),
+    _g("الشيف حسن", "Chef Hassan", "jobs", "أحسن كشري في الشارع كله", "Best koshari on the street",
+       hair_style="short", hair_color="#2b1d14", facial_hair="handlebar", accessory="chef_hat", accessory_color="#ffffff", top_style="chef", top="#ffffff", bottom="#3b3b3b"),
+    _g("الباريستا نور", "Barista Nour", "jobs", "بتعمل أحلى لاتيه بالرسمة", "Makes latte art for everyone",
+       gender="female", hair_style="ponytail", hair_color="#5a3a1e", top_style="apron", top="#6b4f3a", bottom_style="jeans", bottom="#2f4a7a", neck="lanyard", face_mark="freckles"),
+    _g("الكابتن هشام", "Captain Hesham", "jobs", "بيطير بين القاهرة والعالم", "Flies between Cairo and the world",
+       hair_style="side_part", hair_color="#1d1410", facial_hair="sideburns", accessory="pilot_cap", accessory_color="#1f2a44", top_style="pilot", top="#f4f6f8", bottom="#1f2a44", neck="star_badge", shoe_style="formal", shoes="#222222"),
+    _g("المضيفة رنا", "Hostess Rana", "jobs", "ابتسامتها بتهدّي كل الركاب", "Her smile calms every passenger",
+       gender="female", hair_style="bun", hair_color="#3a2418", top_style="blazer", top="#c0392b", bottom_style="pleated", bottom="#c0392b", neck="bowtie", shoe_style="formal", shoes="#222222", face_mark="rosy"),
+    _g("رجل الإطفاء سامي", "Fireman Sami", "jobs", "أول واحد يوصل لما حد يحتاج", "First to arrive when needed",
+       hair_style="buzz", hair_color="#1d1410", facial_hair="handlebar", accessory="fire_helmet", accessory_color="#d9352b", top_style="firefighter", top="#d9352b", bottom="#3b3b3b", shoe_style="boots", shoes="#2b2b2b"),
+    _g("الظابط عادل", "Officer Adel", "jobs", "بيحمي الحي وبيسلّم على الكل", "Protects the block, greets everyone",
+       hair_style="buzz", hair_color="#1d1410", facial_hair="mustache", accessory="police_cap", accessory_color="#1f2a44", top_style="uniform", top="#e8e8f0", bottom="#1f2a44", neck="whistle", shoe_style="boots", shoes="#222222"),
+    _g("الممرضة ندى", "Nurse Nada", "jobs", "إيدها حنينة وقلبها كبير", "Gentle hands, big heart",
+       gender="female", hair_style="bun", hair_color="#4a2c1a", accessory="nurse_cap", accessory_color="#ffffff", top_style="scrubs", top="#7fd3c8", bottom_style="pants", bottom="#7fd3c8", neck="stethoscope"),
+    _g("الأستاذ أسامة", "Mr. Osama", "jobs", "مدرّس عربي بيحب الشعر", "Arabic teacher who loves poetry",
+       hair_style="side_part", hair_color="#3a3a44", facial_hair="stubble", accessory="round_glasses", top_style="cardigan", top="#8a6a4a", bottom_style="pants", bottom="#3b3b3b", shoe_style="formal", shoes="#3a2a1a"),
+    _g("عم صلاح النجار", "Salah the carpenter", "jobs", "إيده بتحوّل الخشب لحكاية", "Turns wood into stories",
+       hair_style="short", hair_color="#9a9aa5", facial_hair="sideburns", accessory="cap", accessory_color="#6b4f3a", top_style="overalls", top="#6b8fb5", bottom="#6b8fb5", shoe_style="boots", shoes="#5a3a1e", skin="#c68b59"),
+    _g("الميكانيكي رامي", "Mechanic Ramy", "jobs", "أي عربية بتسمع كلامه", "Every car obeys him",
+       hair_style="messy", hair_color="#1d1410", accessory="cap", accessory_color="#e05d3a", top_style="overalls", top="#3b5ea8", bottom="#3b5ea8", shoe_style="boots", shoes="#2b2b2b", face_mark="bandaid"),
+    _g("المصوّر يوسف", "Photographer Youssef", "jobs", "بيصطاد اللحظات الحلوة", "Catches the sweet moments",
+       hair_style="messy", hair_color="#4a2c1a", facial_hair="goatee", accessory="beanie", accessory_color="#3a3a44", top_style="vest", top="#7a8f5a", bottom_style="cargo", bottom="#6b4f3a", neck="camera", back="backpack"),
+    _g("المبرمجة جنى", "Coder Jana", "jobs", "بتكتب كود وتشرب قهوة", "Writes code, drinks coffee",
+       gender="female", hair_style="wavy", hair_color="#2b1d14", accessory="headphones", accessory_color="#8a5cd6", top_style="hoodie", top="#2d2d34", bottom_style="jeans", bottom="#2f4a7a", back="backpack"),
+    _g("المبرمج آدم", "Coder Adam", "jobs", "بيحل الباجز وهو بيضحك", "Fixes bugs with a smile",
+       hair_style="messy", hair_color="#1d1410", accessory="glasses", top_style="hoodie", top="#3a7bd5", bottom_style="jeans", bottom="#2c3e50", back="backpack", face_mark="none"),
+    _g("الصيدلانية لمى", "Pharmacist Lama", "jobs", "عارفة الدوا والجرعة بالمللي", "Knows every dose by heart",
+       gender="female", hair_style="hijab_long", hijab_color="#9b6fc2", accessory="round_glasses", top_style="labcoat", top="#f4f6f8", bottom_style="long_skirt", bottom="#2f3b55", neck="lanyard"),
+    _g("عم سيّد الفلاح", "Sayed the farmer", "jobs", "صاحي من الفجر عشان الأرض", "Up at dawn for the land",
+       hair_style="short", hair_color="#8f8f98", facial_hair="stubble", accessory="bandana", accessory_color="#f2f2f2", top_style="galabeya", top="#c9b48a", bottom_style="pants", bottom="#6b4f3a", shoe_style="sandals", shoes="#8b5a2b", skin="#a86b45"),
+    _g("الخيّاطة رشا", "Tailor Rasha", "jobs", "بتفصّل أحلى الفساتين", "Sews the prettiest dresses",
+       gender="female", hair_style="hijab_turban", hijab_color="#e08fb0", top_style="apron", top="#f2d0e0", bottom_style="long_skirt", bottom="#6b4f3a", neck="pendant", face_mark="rosy"),
+    _g("د. شريف البيطري", "Dr. Sherif the vet", "jobs", "بيحب الحيوانات أكتر من البني آدمين", "Loves animals more than people",
+       hair_style="undercut", hair_color="#2b1d14", accessory="glasses", top_style="scrubs", top="#5aa0d9", bottom_style="pants", bottom="#5aa0d9", neck="stethoscope"),
+    _g("العالمة فرح", "Scientist Farah", "jobs", "بتجرّب وبتكتشف كل يوم", "Experiments and discovers daily",
+       gender="female", hair_style="braid", hair_color="#1d1410", accessory="round_glasses", top_style="labcoat", top="#f4f6f8", bottom_style="pants", bottom="#3b3b3b", neck="lanyard", back="none"),
+    # ---- sport ----
+    _g("بطل الكاراتيه كريم", "Karate Kareem", "sport", "الحزام الأسود ما بيفارقه", "Never leaves the black belt",
+       hair_style="buzz", hair_color="#1d1410", accessory="bandana", accessory_color="#d9352b", top_style="karate", top="#f4f4f4", bottom_style="pants", bottom="#f4f4f4", neck="medal", shoe_style="sandals", shoes="#f4f4f4"),
+    _g("لاعب الكورة طارق", "Footballer Tarek", "sport", "هدّاف الحارة", "The street's top scorer",
+       hair_style="undercut", hair_color="#1d1410", top_style="jersey", top="#d9352b", bottom_style="shorts", bottom="#ffffff", shoes="#222222", neck="medal"),
+    _g("الحارس هادي", "Goalkeeper Hady", "sport", "مفيش كورة بتعدّي من جنبه", "Nothing gets past him",
+       hair_style="spiky", hair_color="#4a2c1a", accessory="headband", accessory_color="#f2b134", top_style="jersey", top="#f2b134", bottom_style="trackpants", bottom="#2d2d34", shoe_style="sneakers", shoes="#ffffff"),
+    _g("لاعب السلة زكي", "Basketballer Zaki", "sport", "طويل وبيسجّل من بعيد", "Tall, scores from afar",
+       hair_style="afro", hair_color="#1d1410", top_style="jersey", top="#3a7bd5", bottom_style="shorts", bottom="#3a7bd5", skin="#7a4a2e", shoes="#ffffff"),
+    _g("لاعبة الطايرة هنا", "Volleyball Hana", "sport", "ضربتها ما بتتصدّش", "Her spike can't be blocked",
+       gender="female", hair_style="ponytail", hair_color="#2b1d14", accessory="headband", accessory_color="#e05d6f", top_style="jersey", top="#e05d6f", bottom_style="shorts", bottom="#2d2d34"),
+    _g("العدّاءة ليلى", "Runner Laila", "sport", "بتجري كل صبح على الكورنيش", "Runs the corniche every morning",
+       gender="female", hair_style="ponytail", hair_color="#4a2c1a", accessory="headband", accessory_color="#4caf7a", top_style="tank", top="#4caf7a", bottom_style="capri", bottom="#2d2d34", shoe_style="sneakers", shoes="#f2f2f2"),
+    _g("مدرّب الجيم حمادة", "Gym coach Hamada", "sport", "يلا كمّل آخر تكرار", "Come on, one last rep",
+       hair_style="buzz", hair_color="#1d1410", facial_hair="stubble", top_style="tank", top="#2d2d34", bottom_style="trackpants", bottom="#3b3b3b", neck="whistle", skin="#c68b59"),
+    _g("مدرّبة اليوجا داليا", "Yoga Dalia", "sport", "تنفّس بهدوء وابتسم", "Breathe slowly and smile",
+       gender="female", hair_style="bun", hair_color="#3a2418", top_style="tank", top="#b794d6", bottom_style="capri", bottom="#4a3a6a", face_mark="rosy", shoe_style="sandals"),
+    _g("سائق الدراجة تامر", "Cyclist Tamer", "sport", "بيلفّ مصر على عجلتين", "Tours Egypt on two wheels",
+       hair_style="short", hair_color="#2b1d14", accessory="cap", accessory_color="#f4f4f4", top_style="jersey", top="#f2b134", bottom_style="shorts", bottom="#2d2d34", back="backpack"),
+    _g("الملاكم مازن", "Boxer Mazen", "sport", "قبضة من حديد وقلب من دهب", "Iron fists, golden heart",
+       hair_style="buzz", hair_color="#1d1410", accessory="bandana", accessory_color="#d9352b", top_style="tank", top="#d9352b", bottom_style="shorts", bottom="#2d2d34", neck="medal", skin="#a86b45"),
+    _g("لاعبة التنس مريم", "Tennis Mariam", "sport", "إرسال قوي وحركة رشيقة", "Strong serve, light feet",
+       gender="female", hair_style="ponytail", hair_color="#7a4a24", accessory="headband", accessory_color="#ffffff", top_style="polo", top="#ffffff", bottom_style="pleated", bottom="#ffffff"),
+    _g("المتسلّقة أمنية", "Hiker Omnia", "sport", "بتحب جبال سينا", "Loves the Sinai mountains",
+       gender="female", hair_style="braid", hair_color="#4a2c1a", accessory="beanie", accessory_color="#e05d3a", top_style="puffer", top="#3a7bd5", bottom_style="cargo", bottom="#6b4f3a", back="backpack", shoe_style="boots"),
+    _g("السكيتر كيمو", "Skater Kimo", "sport", "الرصيف ملعبه", "The sidewalk is his playground",
+       hair_style="messy", hair_color="#7a4a24", accessory="cap", accessory_color="#2d2d34", top_style="hoodie", top="#e05d3a", bottom_style="ripped", bottom="#2f4a7a", shoes="#f2f2f2"),
+    _g("بطل الشطرنج سليم", "Chess champ Selim", "sport", "بيفكّر عشر نقلات قدّام", "Thinks ten moves ahead",
+       hair_style="side_part", hair_color="#1d1410", accessory="glasses", top_style="sweater", top="#6b4f3a", bottom_style="pants", bottom="#3b3b3b", shoe_style="formal"),
+    _g("المتسلّق أدهم", "Climber Adham", "sport", "كل قمة بتناديه", "Every summit calls him",
+       hair_style="undercut", hair_color="#3a3a44", top_style="tracksuit", top="#2f6f73", bottom_style="cargo", bottom="#3b3b3b", back="backpack", shoe_style="boots", shoes="#5a3a1e"),
+    _g("الراقصة سلسبيل", "Dancer Salsabeel", "sport", "بترقص على أي إيقاع", "Dances to any beat",
+       gender="female", hair_style="wavy", hair_color="#1d1410", accessory="flower", accessory_color="#ff6f91", top_style="dress", top="#e05d6f", shoe_style="sandals", shoes="#f2c230"),
+    _g("لاعبة الجودو جمانة", "Judoka Jomana", "sport", "بتقع وتقوم أقوى", "Falls and rises stronger",
+       gender="female", hair_style="braid", hair_color="#1d1410", top_style="karate", top="#f4f4f4", bottom_style="pants", bottom="#f4f4f4", neck="medal"),
+    _g("الصيّاد أبو حامد", "Abu Hamed the angler", "sport", "الصبر مفتاح الرزق", "Patience is the key",
+       hair_style="short", hair_color="#9a9aa5", facial_hair="goatee", accessory="bandana", accessory_color="#2f6fb5", top_style="vest", top="#7a8f5a", bottom_style="cargo", bottom="#6b4f3a", shoe_style="boots", skin="#a86b45"),
+    _g("الكابتن خالد", "Coach Khaled", "sport", "صفّارة وتشجيع وبس", "A whistle and lots of cheering",
+       hair_style="side_part", hair_color="#2b1d14", facial_hair="mustache", accessory="cap", accessory_color="#3a7bd5", top_style="tracksuit", top="#3a7bd5", bottom_style="trackpants", bottom="#2d2d34", neck="whistle"),
+    _g("العدّاء مو", "Marathon Mo", "sport", "42 كيلو ومبسوط", "42 km and still smiling",
+       hair_style="afro", hair_color="#1d1410", accessory="headband", accessory_color="#f2b134", top_style="tank", top="#d9352b", bottom_style="shorts", bottom="#2d2d34", skin="#7a4a2e", shoes="#f2f2f2"),
+    _g("الحكم مروان", "Referee Marwan", "sport", "الصفّارة في إيده والعدل في قلبه", "Whistle in hand, fairness in heart",
+       hair_style="short", hair_color="#1d1410", facial_hair="stubble", top_style="referee", top="#1b1b24", bottom_style="shorts", bottom="#1b1b24", neck="whistle"),
+    # ---- fun ----
+    _g("الساحر زيزو", "Wizard Zizo", "fun", "بيحوّل أي يوم لسحر", "Turns any day to magic",
+       hair_style="short", hair_color="#d9d9e3", facial_hair="long_beard", accessory="wizard_hat", accessory_color="#3a4a9a", top_style="wizard", top="#3a4a9a", bottom_style="pants", bottom="#2c3e50"),
+    _g("الجنية لولو", "Fairy Lulu", "fun", "بتنشر الفرحة بجناحاتها", "Spreads joy with her wings",
+       gender="female", hair_style="wavy", hair_color="#f2b134", accessory="flower", accessory_color="#ff6f91", top_style="gown", top="#f2a1c8", back="wings", shoe_style="sandals"),
+    _g("رائد الفضاء سيف", "Astronaut Seif", "fun", "رايح القمر وراجع بالكوباية", "Off to the moon and back",
+       hair_style="short", hair_color="#2b1d14", top_style="space", top="#e8ecf2", bottom_style="pants", bottom="#e8ecf2", shoe_style="boots", shoes="#e8ecf2", neck="star_badge"),
+    _g("القبطان عنتر", "Captain Antar", "fun", "قرصان بيدوّر على كنز", "A pirate hunting for treasure",
+       hair_style="messy", hair_color="#1d1410", facial_hair="long_beard", accessory="eyepatch", accessory_color="#1b1b24", top_style="leather", top="#6b2a2a", bottom_style="pants", bottom="#2d2d34", shoe_style="boots", shoes="#2b1b0e"),
+    _g("البطل خارق", "Hero Kharek", "fun", "منقذ الحارة بالكاب الأحمر", "Saves the block in a red cape",
+       hair_style="undercut", hair_color="#1d1410", accessory="mask", accessory_color="#2b59c3", top_style="superhero", top="#2b59c3", bottom_style="pants", bottom="#d9352b", back="cape", shoe_style="boots", shoes="#d9352b"),
+    _g("البطلة ضي", "Heroine Doaa", "fun", "قوّتها في قلبها", "Her power is her heart",
+       gender="female", hair_style="ponytail", hair_color="#1d1410", accessory="mask", accessory_color="#e05d6f", top_style="superhero", top="#e05d6f", bottom_style="pants", bottom="#2b59c3", back="cape", shoe_style="boots", shoes="#2b59c3"),
+    _g("الكاوبوي جيمي", "Cowboy Jimmy", "fun", "حصانه في الكراج", "His horse is in the garage",
+       hair_style="short", hair_color="#7a4a24", facial_hair="mustache", accessory="cowboy", accessory_color="#8a5a2c", top_style="vest", top="#8a5a2c", bottom_style="jeans", bottom="#34507a", shoe_style="boots", shoes="#5a3a1e", neck="bell"),
+    _g("بابا نويل", "Santa", "fun", "هو هو هو! الهدايا وصلت", "Ho ho ho! The gifts are here",
+       hair_style="short", hair_color="#f2f2f2", facial_hair="long_beard", accessory="santa_hat", accessory_color="#d9352b", top_style="puffer", top="#d9352b", bottom_style="pants", bottom="#d9352b", shoe_style="boots", shoes="#222222", skin="#f6d5b8"),
+    _g("ليلى القطة", "Kitty Leila", "fun", "بتموء لما تفرح", "Meows when she's happy",
+       gender="female", hair_style="twin_buns", hair_color="#3a2418", accessory="cat_ears", accessory_color="#3a2418", top_style="hoodie", top="#f2d0e0", bottom_style="pleated", bottom="#8a5cd6", face_mark="rosy"),
+    _g("بوبو الأرنب", "Bunny Bobo", "fun", "بيحب الجزر والنط", "Loves carrots and hopping",
+       age="kid", hair_style="short", hair_color="#f2f2f2", accessory="bunny_ears", accessory_color="#f2f2f2", top_style="hoodie", top="#f08cc0", bottom_style="shorts", bottom="#f2f2f2", face_mark="rosy"),
+    _g("الملاك ميكا", "Angel Mika", "fun", "هالة وجناحات وقلب أبيض", "Halo, wings and a pure heart",
+       gender="female", hair_style="wavy", hair_color="#d9c08a", accessory="halo", accessory_color="#f2d34a", top_style="gown", top="#ffffff", back="wings", shoe_style="sandals", shoes="#ffffff"),
+    _g("الحاوي مدحت", "Magician Medhat", "fun", "الأرنب خرج من القبعة!", "The rabbit came out of the hat!",
+       hair_style="slick", hair_color="#1d1410", facial_hair="handlebar", accessory="top_hat", accessory_color="#1b1b24", top_style="suit", top="#1b1b24", bottom="#1b1b24", neck="bowtie", shoe_style="formal"),
+    _g("النينجا كاتسو", "Ninja Katsu", "fun", "بيتسلل زي الهوا", "Sneaks like the wind",
+       hair_style="buzz", hair_color="#1d1410", accessory="mask", accessory_color="#1b1b24", top_style="karate", top="#1b1b24", bottom_style="pants", bottom="#1b1b24", shoe_style="sandals", shoes="#1b1b24"),
+    _g("الأميرة سلمى", "Princess Salma", "fun", "تاج وفستان وقلب طيب", "A crown, a gown, a kind heart",
+       gender="female", hair_style="long", hair_color="#d9c08a", accessory="crown", accessory_color="#f2d34a", top_style="gown", top="#8a5cd6", neck="pearls", face_mark="rosy"),
+    _g("الأمير ياسين", "Prince Yassin", "fun", "أمير بيحب المغامرات", "A prince who loves adventure",
+       hair_style="side_part", hair_color="#4a2c1a", accessory="crown", accessory_color="#f2d34a", top_style="blazer", top="#2b59c3", bottom_style="pants", bottom="#f4f4f4", back="cape", shoe_style="formal"),
+    _g("الساموراي هيرو", "Samurai Hiro", "fun", "سيف وشرف وهدوء", "Sword, honour and calm",
+       hair_style="slick", hair_color="#1d1410", facial_hair="goatee", top_style="kimono", top="#2f3b55", bottom_style="pants", bottom="#1b1b24", shoe_style="sandals"),
+    _g("العالم المجنون دكتور ماد", "Mad Dr. Mad", "fun", "اخترع حاجة بتتكلم وهربت", "Invented something that talked and ran off",
+       hair_style="messy", hair_color="#e8e8f0", accessory="monocle", top_style="labcoat", top="#f4f6f8", bottom_style="pants", bottom="#3b3b3b", shoe_style="boots", neck="none"),
+    _g("المحقق شرلوك", "Detective Sherlock", "fun", "كل لغز له حل", "Every mystery has a solution",
+       hair_style="side_part", hair_color="#3a2418", accessory="beret", accessory_color="#6b4f3a", top_style="raincoat", top="#8a7a5a", bottom_style="pants", bottom="#3b3b3b", neck="muffler", shoe_style="formal"),
+    _g("البحّار سندباد", "Sailor Sindbad", "fun", "سبع رحلات وزيادة", "Seven voyages and counting",
+       hair_style="curly", hair_color="#2b1d14", facial_hair="beard", accessory="sailor", accessory_color="#ffffff", top_style="striped", top="#2f6fb5", bottom_style="pants", bottom="#f4f4f4", shoe_style="boots"),
+    _g("المهرّج بوزو", "Clown Bozo", "fun", "بيضحّك الكل حتى نفسه", "Makes everyone laugh, even himself",
+       hair_style="afro", hair_color="#e05d3a", accessory="party_hat", accessory_color="#f2d34a", top_style="hawaiian", top="#e05d6f", bottom_style="pants", bottom="#2b59c3", face_mark="rosy", neck="bowtie"),
+    _g("صاحب العيد", "Birthday star", "fun", "النهارده عيد ميلاده!", "It's his birthday today!",
+       hair_style="curly", hair_color="#4a2c1a", accessory="party_hat", accessory_color="#e84393", top_style="shirt", top="#3a7bd5", bottom_style="jeans", bottom="#2f4a7a", neck="bowtie"),
+    # ---- kids ----
+    _g("سلمى الصغيرة", "Little Salma", "kid", "ضفيرتين وضحكة حلوة", "Two pigtails and a big smile",
+       gender="female", age="kid", hair_style="pigtails", hair_color="#4a2c1a", top_style="striped", top="#f08cc0", bottom_style="skirt", bottom="#8a5cd6", face_mark="freckles"),
+    _g("ريتاج", "Retaj", "kid", "بتحفظ قرآن وبتحب الرسم", "Memorises Quran and loves drawing",
+       gender="female", age="kid", hair_style="hijab", hijab_color="#4caf7a", top_style="sweater", top="#f2f2f2", bottom_style="long_skirt", bottom="#2f4a7a"),
+    _g("يوسف رائد الفضاء", "Astro Youssef", "kid", "بيحلم يبقى رائد فضاء", "Dreams of being an astronaut",
+       age="kid", hair_style="messy", hair_color="#1d1410", top_style="space", top="#e8ecf2", bottom_style="shorts", bottom="#e8ecf2", back="backpack"),
+    _g("الشيف الصغير مالك", "Little chef Malek", "kid", "بيعمل بيتزا من العجينة", "Makes pizza from play-dough",
+       age="kid", hair_style="curly", hair_color="#2b1d14", accessory="chef_hat", accessory_color="#ffffff", top_style="chef", top="#ffffff", bottom_style="shorts", bottom="#3b3b3b"),
+    _g("الدكتورة الصغيرة جنة", "Little Dr. Jannah", "kid", "بتكشف على الدباديب", "Checks up on teddy bears",
+       gender="female", age="kid", hair_style="bob", hair_color="#1d1410", top_style="labcoat", top="#f4f6f8", bottom_style="skirt", bottom="#f08cc0", neck="stethoscope"),
+    _g("الكابتن آدم الصغير", "Little Captain Adam", "kid", "هدّاف المدرسة", "The school's top scorer",
+       age="kid", hair_style="spiky", hair_color="#4a2c1a", top_style="jersey", top="#2b59c3", bottom_style="shorts", bottom="#ffffff", shoes="#222222"),
+    _g("بالرينا ميرال", "Ballerina Miral", "kid", "بترقص على أطراف صوابعها", "Dances on her toes",
+       gender="female", age="kid", hair_style="bun", hair_color="#d9c08a", accessory="bow", accessory_color="#f08cc0", top_style="dress", top="#f2d0e0", shoe_style="sandals", shoes="#f08cc0"),
+    _g("ديناصور دينو", "Dino Dani", "kid", "بيزأر بس وهو بيضحك", "Roars while giggling",
+       age="kid", hair_style="mohawk", hair_color="#4caf7a", top_style="hoodie", top="#4caf7a", bottom_style="shorts", bottom="#2f4a7a"),
+    _g("فرحة رمضان", "Ramadan Farha", "kid", "فانوسها منوّر الشارع", "Her lantern lights the street",
+       gender="female", age="kid", hair_style="hijab", hijab_color="#d9352b", top_style="abaya", top="#f2b134", bottom_style="long_skirt", bottom="#f2b134", neck="star_badge"),
+    _g("عبدالله الصغير", "Little Abdullah", "kid", "قلبه مع المسجد", "His heart is with the mosque",
+       age="kid", hair_style="short", hair_color="#1d1410", accessory="taqiyah", accessory_color="#ffffff", top_style="galabeya", top="#f2f2f2", bottom_style="pants", bottom="#f2f2f2"),
+    # ---- young ----
+    _g("طالب الهندسة حازم", "Engineering student Hazem", "young", "ماسك لاب وكوباية قهوة", "Laptop in hand, coffee in the other",
+       hair_style="undercut", hair_color="#1d1410", accessory="glasses", top_style="hoodie", top="#3a3a44", bottom_style="cargo", bottom="#3b3b3b", back="backpack"),
+    _g("نادين الجامعية", "Uni student Nadine", "young", "محاضرة وبعدين كافيه", "A lecture, then a café",
+       gender="female", hair_style="wavy", hair_color="#4a2c1a", accessory="round_glasses", top_style="cardigan", top="#c9a7d6", bottom_style="jeans", bottom="#34507a", back="backpack"),
+    _g("روان المحجبة", "Rawan", "young", "شيك وبسيط وكتبها في الشنطة", "Chic, simple, books in the bag",
+       gender="female", hair_style="hijab_long", hijab_color="#7a8fd6", top_style="denim", top="#4a78b5", bottom_style="long_skirt", bottom="#2f3b55", back="backpack", shoe_style="sneakers"),
+    _g("الفنانة زينة", "Artist Zeina", "young", "بيريه وفرشاة وحلم كبير", "A beret, a brush, a big dream",
+       gender="female", hair_style="bob", hair_color="#1d1410", accessory="beret", accessory_color="#c0392b", top_style="striped", top="#2f6fb5", bottom_style="pleated", bottom="#2d2d34", face_mark="mole"),
+    _g("الجيمر مودي", "Gamer Mody", "young", "سماعة وماوس وبس", "Headset, mouse, that's it",
+       hair_style="mohawk", hair_color="#3a7bd5", accessory="headphones", accessory_color="#2d2d34", top_style="hoodie", top="#2d2d34", bottom_style="trackpants", bottom="#3b3b3b"),
+    _g("الجيمر هنوف", "Gamer Hanouf", "young", "بتكسب كل جولة", "Wins every round",
+       gender="female", hair_style="twin_buns", hair_color="#e05d8f", accessory="headphones", accessory_color="#f08cc0", top_style="hoodie", top="#8a5cd6", bottom_style="pleated", bottom="#2d2d34", face_mark="rosy"),
+    _g("الموسيقار تيتو", "Musician Tito", "young", "جيتار وكاب وإيقاع", "Guitar, cape and rhythm",
+       hair_style="afro", hair_color="#1d1410", facial_hair="sideburns", accessory="sunglasses", accessory_color="#1b1b24", top_style="leather", top="#2a2a32", bottom_style="ripped", bottom="#2c3e50", skin="#7a4a2e"),
+    _g("الهيبستر شيري", "Hipster Sherry", "young", "قهوة مختصة وأفلام قديمة", "Specialty coffee and old films",
+       gender="female", hair_style="braid", hair_color="#7a4a24", accessory="beanie", accessory_color="#8a5a2c", top_style="cardigan", top="#c27a3a", bottom_style="jeans", bottom="#34507a"),
+    _g("المسافرة داليا", "Traveller Dalia", "young", "شنطة وخريطة ومغامرة", "A bag, a map and an adventure",
+       gender="female", hair_style="ponytail", hair_color="#3a2418", accessory="cap", accessory_color="#e05d3a", top_style="hawaiian", top="#2fa3a0", bottom_style="capri", bottom="#f2f2f2", back="backpack"),
+    _g("مي الأنيقة", "Stylish Mai", "young", "نضارة شمس وبليزر", "Sunglasses and a blazer",
+       gender="female", hair_style="bob", hair_color="#1d1410", accessory="sunglasses", accessory_color="#1b1b24", top_style="blazer", top="#f2f2f2", bottom_style="pleated", bottom="#2d2d34", neck="pearls", shoe_style="formal"),
+    _g("زيزو الراب", "Rapper Zizo", "young", "كلمات تخبط في الراس", "Words that hit the head",
+       hair_style="mohawk", hair_color="#1d1410", facial_hair="goatee", accessory="sunglasses", accessory_color="#1b1b24", top_style="puffer", top="#e05d3a", bottom_style="cargo", bottom="#2d2d34", neck="dog_tags", skin="#a86b45"),
+    _g("ندين القارئة", "Bookworm Nadeen", "young", "كتاب في كل شنطة", "A book in every bag",
+       gender="female", hair_style="wavy", hair_color="#7a4a24", accessory="round_glasses", top_style="sweater", top="#8ec5e8", bottom_style="long_skirt", bottom="#4a3a6a", back="backpack", face_mark="freckles"),
+    _g("المصمم بلال", "Designer Bilal", "young", "كل بكسل في مكانه", "Every pixel in its place",
+       hair_style="side_part", hair_color="#3a2418", facial_hair="stubble", accessory="round_glasses", top_style="turtleneck", top="#2d2d34", bottom_style="pants", bottom="#6b4f3a", shoe_style="formal"),
+    _g("الباحثة آية", "Researcher Aya", "young", "ماجستير وقهوة وأمل", "Master's, coffee and hope",
+       gender="female", age="adult", hair_style="hijab", hijab_color="#6fa8a0", accessory="glasses", top_style="cardigan", top="#f2f2f2", bottom_style="long_skirt", bottom="#2f3b55", neck="lanyard"),
+    # ---- adult ----
+    _g("الحاج إبراهيم", "Haj Ibrahim", "adult", "مشواره للمسجد ما بيتغيرش", "Never misses his walk to the mosque",
+       hair_style="short", hair_color="#6a6a74", facial_hair="mustache", accessory="taqiyah", accessory_color="#ffffff", top_style="galabeya", top="#e8e0d0", bottom_style="pants", bottom="#e8e0d0", shoe_style="sandals", shoes="#8b5a2b"),
+    _g("الست سامية", "Mrs. Samia", "adult", "ست البيت اللي ما بتهدّاش", "The tireless lady of the house",
+       gender="female", age="adult", hair_style="hijab_long", hijab_color="#7a4f8a", top_style="abaya", top="#3b3b4f", bottom_style="long_skirt", bottom="#3b3b4f", neck="pendant"),
+    _g("بابا طارق", "Baba Tarek", "adult", "أب بيشوي كل جمعة", "A dad who grills every Friday",
+       hair_style="short", hair_color="#4a4a54", facial_hair="stubble", accessory="glasses", top_style="polo", top="#4a78b5", bottom_style="cargo", bottom="#6b4f3a", shoe_style="sneakers"),
+    _g("ماما هبة", "Mama Heba", "adult", "قلبها أكبر من الدنيا", "A heart bigger than the world",
+       gender="female", hair_style="bob", hair_color="#5a3a1e", top_style="cardigan", top="#e8a5b8", bottom_style="pants", bottom="#3b3b3b", neck="pearls"),
+    _g("رجل الأعمال حسام", "Businessman Hossam", "adult", "اجتماع ورا اجتماع", "A meeting after a meeting",
+       hair_style="slick", hair_color="#3a3a44", facial_hair="goatee", top_style="suit", top="#1f2a44", bottom="#1f2a44", neck="tie", shoe_style="formal", shoes="#222222"),
+    _g("سيدة الأعمال غادة", "Businesswoman Ghada", "adult", "قرارها دايما صح", "Her decisions are always right",
+       gender="female", hair_style="bob", hair_color="#2b1d14", top_style="blazer", top="#a52a4a", bottom_style="pleated", bottom="#2b2f3e", neck="pearls", shoe_style="formal", shoes="#222222"),
+    _g("سواق التاكسي سعيد", "Taxi driver Saeed", "adult", "عارف كل شوارع القاهرة", "Knows every Cairo street",
+       hair_style="short", hair_color="#2b1d14", facial_hair="mustache", accessory="sunglasses", accessory_color="#1b1b24", top_style="polo", top="#f2f2f2", bottom_style="pants", bottom="#2c3e50", skin="#a86b45", neck="none"),
+    _g("عم علي البقال", "Ali the grocer", "adult", "عنده أي حاجة تطلبها", "Has anything you ask for",
+       hair_style="bald", facial_hair="mustache", top_style="vest", top="#6b8fb5", bottom_style="pants", bottom="#3b3b3b", shoe_style="sandals", shoes="#6b4f3a"),
+    _g("أم كريم الخبّازة", "Um Karim the baker", "adult", "عيش سخن وحكايات أسخن", "Hot bread and hotter stories",
+       gender="female", age="adult", hair_style="hijab_turban", hijab_color="#f2b134", top_style="apron", top="#f4f4f8", bottom_style="long_skirt", bottom="#6b4f3a", face_mark="rosy"),
+    # ---- elders ----
+    _g("جدو فتحي", "Gedo Fathy", "elder", "حكاياته أحلى من التلفزيون", "His stories beat the TV",
+       hair_style="bald", hair_color="#e8e8f0", facial_hair="long_beard", accessory="glasses", top_style="cardigan", top="#8a6a4a", bottom_style="pants", bottom="#3b3b3b", shoe_style="sandals"),
+    _g("تيتة زينب", "Teta Zeinab", "elder", "دعاها بيفتح كل الأبواب", "Her prayers open every door",
+       gender="female", age="adult", hair_style="hijab", hijab_color="#f2f2f2", top_style="abaya", top="#6b4f3a", bottom_style="long_skirt", bottom="#6b4f3a", neck="pendant"),
+    _g("الحاج حسن", "Haj Hassan", "elder", "سبحة ودعوة وابتسامة", "Prayer beads, a prayer, a smile",
+       hair_style="bald", facial_hair="goatee", accessory="taqiyah", accessory_color="#f2f2f2", top_style="galabeya", top="#d9d2c0", bottom_style="pants", bottom="#d9d2c0", shoe_style="sandals", shoes="#8b5a2b", skin="#c68b59"),
+    _g("تيتة نادية", "Teta Nadia", "elder", "بتعمل أحلى كحك في العيد", "Bakes the best Eid biscuits",
+       gender="female", age="adult", hair_style="bob", hair_color="#e0e0e8", accessory="round_glasses", top_style="cardigan", top="#c9a7d6", bottom_style="pleated", bottom="#4a3a6a", neck="pearls"),
+    _g("الشيخ محمود", "Sheikh Mahmoud", "elder", "صوته بيريّح القلب", "A voice that soothes the heart",
+       hair_style="short", hair_color="#e8e8f0", facial_hair="long_beard", accessory="taqiyah", accessory_color="#ffffff", top_style="galabeya", top="#ffffff", bottom_style="pants", bottom="#ffffff", shoe_style="sandals"),
+]
+
 PRESETS = {
     "male": {},
     "female": {"gender": "female", "hair_style": "long", "hair_color": "#3a2418", "skin": "#e8b48a",
@@ -1640,6 +1882,58 @@ TR = {
     "unlimited": ("تقدر تضيف كاركترز من غير حد", "You can add as many characters as you like"),
     "preview": ("المعاينة", "Preview"), "tab_look": ("الشكل", "Look"), "tab_colors": ("الألوان", "Colours"),
     "tab_behavior": ("التصرفات", "Behaviour"), "gender": ("راجل ولا ست", "Male or female"),
+    "birthday_lbl": ("عيد ميلادك", "Your birthday"), "bday_day": ("اليوم", "Day"), "bday_month": ("الشهر", "Month"),
+    "bday_test": ("جرّب عيد الميلاد 🎉", "Try the birthday 🎉"),
+    "bday_hint": ("في يوم ميلادك الكاركترز بتلبس طرطور وتنفخ في الزمارة 🥳", "On your birthday the characters wear a party hat and blow a party horn 🥳"),
+    "bday_on": ("احتفل بعيد ميلادي", "Celebrate my birthday"),
+    "nav_models": ("الموديلات", "Models"),
+    "sub_models": ("الصق مفتاح الـ API واتفرج على الموديل شغال والتوكنز والمصاريف", "Paste an API key and watch the model, tokens and cost"),
+    "mdl_add_title": ("ضيف مفتاح API", "Add an API key"),
+    "mdl_add_hint": ("الصق المفتاح بس وأنا أعرف الشركة وأجيب الموديلات لوحدي. لو سيرفر خاص أو على جهازك اكتب العنوان قبل المفتاح (مثلا http://localhost:11434/v1 ollama).",
+                     "Paste the key only; I find the provider and its models. For a private or local server type its address before the key (e.g. http://localhost:11434/v1 ollama)."),
+    "mdl_add_btn": ("إضافة", "Add"), "mdl_checking": ("بدوّر على الشركة والموديلات…", "Finding the provider and models…"),
+    "mdl_added": ("اتضاف {m} من {p} وبقى هو الشغال ✅", "Added {m} from {p} and made it active ✅"),
+    "mdl_exists": ("الموديل ده موجود، فعّلته ✅", "Already added, now active ✅"),
+    "mdl_added_n": ("اتضاف {n} موديل", "{n} models added"),
+    "mdl_err_short": ("المفتاح قصير أو ناقص", "The key looks too short"),
+    "mdl_err_unknown": ("معرفتش الشركة بتاعة المفتاح ده. لو سيرفر خاص اكتب العنوان قبل المفتاح.", "Couldn't recognise this key. For a private server type its address first."),
+    "mdl_err_auth": ("المفتاح اترفض أو مش شغال: {e}", "The key was rejected or failed: {e}"),
+    "mdl_t_models": ("موديلات شغالة", "Models"), "mdl_t_llms": ("شركات LLM", "LLM providers"),
+    "mdl_t_ever": ("اتجرّبت (موديل · شركة)", "Ever used (models · providers)"), "mdl_t_calls": ("الطلبات", "Requests"),
+    "mdl_t_tokens": ("التوكنز", "Tokens"), "mdl_t_cost": ("المصاريف", "Spent"),
+    "mdl_all": ("الموديلات اللي ضفتها", "Your models"),
+    "mdl_active": ("الموديل الشغال دلوقتي ●", "Active model ●"), "mdl_viewing": ("تفاصيل الموديل", "Model details"),
+    "mdl_does": ("بيعمل إيه؟", "What does it do?"), "mdl_provider": ("الشركة", "Provider"),
+    "mdl_calls": ("عدد الطلبات", "Requests"), "mdl_success": ("نسبة النجاح", "Success rate"),
+    "mdl_tok_in": ("توكنز الإدخال", "Input tokens"), "mdl_tok_out": ("توكنز الرد", "Output tokens"),
+    "mdl_latency": ("متوسط وقت الرد", "Avg reply time"), "mdl_cost": ("التكلفة", "Cost"),
+    "mdl_price": ("السعر لكل مليون توكن (دخل / خرج)", "Price per 1M tokens (in / out)"),
+    "mdl_price_unknown": ("غير معروف — عدّله", "unknown — edit it"), "mdl_price_est": ("(تقريبي)", "(approx.)"),
+    "mdl_last": ("آخر استخدام", "Last used"), "mdl_never": ("لسه", "not yet"), "mdl_last_err": ("آخر خطأ", "Last error"),
+    "mdl_ctx": ("طول الذاكرة (توكن)", "Context window (tokens)"),
+    "mdl_used_for": ("بيتستخدم في", "Used for"), "mdl_chart": ("التوكنز اللي اتستهلكت آخر 14 يوم", "Tokens used, last 14 days"),
+    "task_chat": ("ردود الشات", "Chat replies"), "task_image": ("صور ومسائل", "Images & maths"),
+    "task_avatar": ("شخصية من صورة", "Avatar from a photo"), "task_script": ("حوارات", "Conversations"),
+    "task_test": ("اختبارات", "Tests"),
+    "mdl_test": ("جرّب الموديل", "Test model"), "mdl_setactive": ("خليه هو الشغال", "Make active"),
+    "mdl_remove": ("احذف الموديل", "Remove model"), "mdl_edit_price": ("عدّل السعر", "Edit price"),
+    "mdl_rate": ("سعر الدولار بالجنيه", "USD → EGP rate"), "mdl_more": ("موديلات تانية على نفس المفتاح", "More models on this key"),
+    "mdl_confirm_remove": ("تحذف «{m}»؟ الإحصائيات بتاعته هتفضل في الإجمالي.", "Remove “{m}”? Its stats stay in the totals."),
+    "mdl_removed": ("اتحذف", "Removed"), "mdl_now_active": ("بقى هو الشغال ✅", "Now active ✅"),
+    "mdl_price_ask": ("اكتب السعر لكل مليون توكن بالدولار: الدخل ثم الخرج (مثال 0.15, 0.6)", "Price per 1M tokens in USD: input then output (e.g. 0.15, 0.6)"),
+    "mdl_price_bad": ("اكتب رقمين بينهم فاصلة", "Type two numbers separated by a comma"),
+    "mdl_rate_ask": ("كام جنيه في الدولار؟", "How many EGP per USD?"),
+    "mdl_testing": ("بجرّب الموديل…", "Testing the model…"), "mdl_test_ok": ("شغال ✅ ({s} ثانية): {t}", "Works ✅ ({s}s): {t}"),
+    "mdl_test_fail": ("الموديل ما ردّش — شوف آخر خطأ", "No reply — see the last error"),
+    "mdl_loading": ("بجيب قايمة الموديلات…", "Loading the model list…"),
+    "mdl_add_selected": ("ضيف المختار", "Add selected"),
+    "mdl_empty": ("لسه مفيش موديلات. الصق مفتاح API فوق وأنا أشتغل.", "No models yet. Paste an API key above."),
+    "mdl_open": ("افتح صفحة الموديلات", "Open the Models page"),
+    "mdl_none_active": ("مفيش موديل شغال", "No active model"),
+    "undo": ("رجوع", "Undo"), "redo": ("إعادة", "Redo"), "undo_tip": ("ارجع للحالة اللي قبل (Ctrl+Z)", "Go back one step (Ctrl+Z)"),
+    "redo_tip": ("اعمل تاني اللي رجعت فيه (Ctrl+Y)", "Redo (Ctrl+Y)"), "undone": ("رجعت خطوة", "Went back one step"),
+    "redone": ("اتعملت تاني", "Redone"), "nothing_undo": ("مفيش حاجة أرجع فيها", "Nothing to undo"),
+    "face_mark_t": ("علامات الوش", "Face marks"), "shoe_style_t": ("الجزمة", "Shoes"), "back_t": ("على الضهر", "On the back"),
     "hair": ("الشعر", "Hair"), "beard": ("الدقن", "Beard"), "top": ("اللبس الفوق", "Top"),
     "bottom": ("اللبس التحت", "Bottom"), "accessory": ("إكسسوار", "Accessory"),
     "colors_hint": ("دوس على أي دايرة عشان تغيّر اللون", "Click a circle to change its colour"),
@@ -1656,10 +1950,8 @@ TR = {
     "country": ("الدولة", "Country"),
     "city_word": ("المدينة", "City"),
     "ai_title": ("ذكاء اصطناعي (اختياري)", "AI (optional)"),
-    "ai_hint": ("الكاركتر بيفهم الصلاة والوقت والحسابات والتايمر من غير نت. لو حطيت مفتاح Gemini (مجاني من "
-                "aistudio.google.com) أو Claude، هيرد على أي سؤال ويحل مسائل من الصور.",
-                "The character understands prayers, time, maths and timers offline. Add a Gemini key (free at "
-                "aistudio.google.com) or a Claude key and it answers anything and solves maths from photos."),
+    "ai_hint": ("الكاركتر بيفهم الصلاة والوقت والحسابات والتايمر من غير نت. لو ضفت مفتاح API من أي شركة (Gemini أو Claude أو OpenAI أو غيرهم) في صفحة الموديلات، هيرد على أي سؤال ويحل مسائل من الصور.",
+                "The character understands prayers, time, maths and timers offline. Add an API key from any provider (Gemini, Claude, OpenAI and more) on the Models page and it answers anything and solves maths from photos."),
     "ai_saved": ("اتحفظ المفتاح", "Key saved"),
     "soon": ("قريب إن شاء الله", "Coming soon"),
     "save": ("حفظ", "Save"),
@@ -1789,7 +2081,7 @@ TR = {
     "pomo_line": ("{a} دقيقة مذاكرة و{b} راحة × {c} جولات", "{a} min focus, {b} min break × {c} rounds"),
     "my_chars": ("كاركترزي", "My characters"), "gallery_tab": ("المعرض", "Gallery"),
     "gc_all": ("الكل", "All"), "gc_kid": ("أطفال", "Kids"), "gc_young": ("شباب وبنات", "Young"),
-    "gc_adult": ("رجالة وستات", "Grown-ups"), "gc_elder": ("كبار السن", "Elders"), "gc_jobs": ("مهن", "Jobs"),
+    "gc_adult": ("رجالة وستات", "Grown-ups"), "gc_elder": ("كبار السن", "Elders"), "gc_jobs": ("مهن", "Jobs"), "gc_sport": ("رياضة", "Sport"), "gc_fun": ("خيال وأبطال", "Fantasy & heroes"),
     "gg_all": ("الكل", "All"), "gg_male": ("ولاد", "Boys / men"), "gg_female": ("بنات", "Girls / women"),
     "g_add_new": ("➕  ضيفه للكاركترز بتوعي", "➕  Add to my characters"),
     "g_apply": ("👕  لبّس «{n}» الشكل ده", "👕  Dress «{n}» like this"),
@@ -2006,9 +2298,16 @@ LABELS = {
     "hair_style": {"short": ("قصير", "Short"), "curly": ("كيرلي", "Curly"), "long": ("طويل", "Long"),
                    "bun": ("كحكة", "Bun"), "spiky": ("منكوش", "Spiky"), "ponytail": ("ديل حصان", "Ponytail"),
                    "buzz": ("زيرو", "Buzz cut"), "hijab": ("حجاب", "Hijab"), "hijab_turban": ("حجاب توربان", "Turban hijab"),
-                   "hijab_long": ("خمار طويل", "Long khimar")},
+                   "hijab_long": ("خمار طويل", "Long khimar"),
+                   "afro": ("أفرو", "Afro"), "mohawk": ("موهوك", "Mohawk"), "pigtails": ("ضفيرتين", "Pigtails"),
+                   "braid": ("ضفيرة", "Braid"), "bob": ("كاريه", "Bob cut"), "side_part": ("فرق جنب", "Side part"),
+                   "messy": ("شعر فوضوي", "Messy"), "slick": ("مسحوب لورا", "Slicked back"),
+                   "undercut": ("أندركت", "Undercut"), "bald": ("أصلع", "Bald"),
+                   "twin_buns": ("كحكتين", "Twin buns"), "wavy": ("مموّج طويل", "Long wavy")},
     "facial_hair": {"none": ("من غير", "None"), "beard": ("دقن", "Beard"), "stubble": ("دقن خفيفة", "Stubble"),
-                    "mustache": ("شنب", "Mustache")},
+                    "mustache": ("شنب", "Mustache"), "goatee": ("سكسوكة", "Goatee"),
+                    "handlebar": ("شنب مفتول", "Handlebar"), "long_beard": ("دقن طويلة", "Long beard"),
+                    "sideburns": ("سوالف", "Sideburns"), "chinstrap": ("دقن رفيعة", "Chin strap")},
     "top_style": {"hoodie": ("هودي", "Hoodie"), "shirt": ("تيشيرت", "T-shirt"), "jacket": ("جاكيت", "Jacket"),
                   "polo": ("بولو", "Polo"), "sweater": ("بلوفر", "Sweater"), "jersey": ("تيشيرت كورة", "Football jersey"),
                   "vest": ("صديري وكرافتة", "Vest and tie"), "galabeya": ("جلابية", "Galabeya"),
@@ -2016,19 +2315,51 @@ LABELS = {
                   "abaya": ("عباية", "Abaya"), "chef": ("جاكيت شيف", "Chef jacket"), "uniform": ("بدلة ظابط", "Uniform"),
                   "scrubs": ("لبس العمليات", "Scrubs"), "overalls": ("أفرول عمال", "Overalls"),
                   "pilot": ("قميص طيار", "Pilot shirt"), "firefighter": ("بدلة مطافي", "Firefighter coat"),
-                  "apron": ("مريلة", "Apron"), "tracksuit": ("ترينج", "Tracksuit")},
+                  "apron": ("مريلة", "Apron"), "tracksuit": ("ترينج", "Tracksuit"),
+                  "striped": ("تيشيرت مخطط", "Striped tee"), "turtleneck": ("بلوفر برقبة", "Turtleneck"),
+                  "cardigan": ("كارديجان", "Cardigan"), "denim": ("جاكيت جينز", "Denim jacket"),
+                  "leather": ("جاكيت جلد", "Leather jacket"), "puffer": ("جاكيت منفوخ", "Puffer jacket"),
+                  "hawaiian": ("قميص هاواي", "Hawaiian shirt"), "blazer": ("بليزر", "Blazer"),
+                  "gown": ("روب تخرج", "Graduation gown"), "wizard": ("روب ساحر", "Wizard robe"),
+                  "karate": ("بدلة كاراتيه", "Karate gi"), "space": ("بدلة فضاء", "Space suit"),
+                  "raincoat": ("مشمّع مطر", "Raincoat"), "referee": ("لبس حكم", "Referee shirt"),
+                  "superhero": ("بدلة بطل خارق", "Superhero suit"), "tank": ("سلّيف", "Tank top"),
+                  "kimono": ("كيمونو", "Kimono")},
     "bottom_style": {"pants": ("بنطلون", "Pants"), "jeans": ("جينز", "Jeans"), "shorts": ("شورت", "Shorts"),
-                     "skirt": ("جيبة", "Skirt"), "long_skirt": ("جيبة طويلة", "Long skirt")},
+                     "skirt": ("جيبة", "Skirt"), "long_skirt": ("جيبة طويلة", "Long skirt"),
+                     "cargo": ("كارجو", "Cargo pants"), "trackpants": ("بنطلون رياضة", "Track pants"),
+                     "ripped": ("جينز مقطّع", "Ripped jeans"), "pleated": ("جيبة بليسيه", "Pleated skirt"),
+                     "capri": ("كابري", "Capri")},
     "accessory": {"none": ("من غير", "None"), "glasses": ("نضارة", "Glasses"), "cap": ("كاب", "Cap"),
                   "headphones": ("سماعات", "Headphones"), "sunglasses": ("نضارة شمس", "Sunglasses"),
                   "beanie": ("طاقية صوف", "Beanie"), "bow": ("فيونكة", "Hair bow"), "crown": ("تاج", "Crown"),
                   "chef_hat": ("طاقية شيف", "Chef hat"), "hard_hat": ("خوذة مهندس", "Hard hat"),
                   "police_cap": ("كاب ظابط", "Police cap"), "pilot_cap": ("كاب طيار", "Pilot cap"),
                   "nurse_cap": ("طاقية ممرضة", "Nurse cap"), "grad_cap": ("كاب تخرج", "Graduation cap"),
-                  "fire_helmet": ("خوذة مطافي", "Fire helmet")},
+                  "fire_helmet": ("خوذة مطافي", "Fire helmet"),
+                  "party_hat": ("طرطور عيد ميلاد", "Party hat"), "top_hat": ("قبعة سيلندر", "Top hat"),
+                  "cowboy": ("قبعة كاوبوي", "Cowboy hat"), "beret": ("بيريه", "Beret"),
+                  "santa_hat": ("طاقية بابا نويل", "Santa hat"), "headband": ("هيد باند", "Headband"),
+                  "flower": ("وردة في الشعر", "Hair flower"), "bandana": ("بندانا", "Bandana"),
+                  "taqiyah": ("طاقية صلاة", "Prayer cap"), "wizard_hat": ("قبعة ساحر", "Wizard hat"),
+                  "round_glasses": ("نضارة مدورة", "Round glasses"), "monocle": ("عدسة واحدة", "Monocle"),
+                  "mask": ("كمامة", "Face mask"), "eyepatch": ("عصابة عين", "Eye patch"),
+                  "cat_ears": ("ودان قطة", "Cat ears"), "bunny_ears": ("ودان أرنب", "Bunny ears"),
+                  "halo": ("هالة ملاك", "Halo"), "sailor": ("طاقية بحّار", "Sailor cap")},
     "neck": {"none": ("من غير", "None"), "stethoscope": ("سماعة دكتور", "Stethoscope"),
              "lanyard": ("كارنيه", "ID badge"), "medal": ("ميدالية", "Medal"), "camera": ("كاميرا", "Camera"),
-             "whistle": ("صفارة", "Whistle")},
+             "whistle": ("صفارة", "Whistle"),
+             "bowtie": ("فيونكة رقبة", "Bow tie"), "tie": ("كرافتة", "Necktie"), "pearls": ("عقد لؤلؤ", "Pearl necklace"),
+             "pendant": ("سلسلة بدلاية", "Pendant"), "lei": ("عقد ورد", "Flower lei"),
+             "star_badge": ("نجمة شريف", "Sheriff star"), "dog_tags": ("بطاقة جيش", "Dog tags"),
+             "muffler": ("كوفية", "Muffler"), "bell": ("جرس", "Bell collar")},
+    "face_mark": {"none": ("من غير", "None"), "freckles": ("نمش", "Freckles"), "mole": ("شامة", "Beauty mark"),
+                  "scar": ("جرح صغير", "Small scar"), "rosy": ("خدود وردي", "Rosy cheeks"),
+                  "bandaid": ("لاصق جروح", "Band-aid")},
+    "shoe_style": {"sneakers": ("كوتشي", "Sneakers"), "boots": ("بوت", "Boots"), "sandals": ("صندل", "Sandals"),
+                   "formal": ("جزمة رسمي", "Formal shoes")},
+    "back": {"none": ("من غير", "None"), "backpack": ("شنطة ضهر", "Backpack"), "cape": ("كاب بطل", "Cape"),
+             "wings": ("جناحات", "Wings")},
     "age": {"adult": ("كبير", "Grown-up"), "kid": ("طفل", "Kid")},
     "pose": {"walk": ("بيتمشوا", "Walk"), "stand": ("واقفين ويتمشوا شوية", "Stand, walk a bit"),
              "sit": ("على المكتب واللابتوب", "At the desk with a laptop"), "chill": ("قاعدين على كرسي", "Sit on a chair"),
@@ -2497,6 +2828,9 @@ def default_store():
         "lang": "ar",
         "speech_lang": "ar",
         "user_name": "",
+        "birth_day": 0,
+        "birth_month": 0,
+        "birthday_on": True,
         "focus_min": 25,
         "break_min": 5,
         "rounds": 4,
@@ -2644,6 +2978,10 @@ def norm_character(cfg, name, active, version, count):
         cfg["accessory"] = "none"
     if cfg.get("neck", "none") not in NECKS:
         cfg["neck"] = "none"
+    for key_, allowed_, fb_ in (("face_mark", FACE_MARKS, "none"), ("shoe_style", SHOE_STYLES, "sneakers"),
+                                ("back", BACKS, "none")):
+        if cfg.get(key_, fb_) not in allowed_:
+            cfg[key_] = fb_
     if cfg.get("age", "adult") not in AGES:
         cfg["age"] = "adult"
     for key, allowed, fallback in (("hair_style", HAIR_STYLES, "short"), ("top_style", TOP_STYLES, "hoodie"),
@@ -4624,6 +4962,8 @@ SOUND_SPECS = {
     "jump": [(520, 0.06), (780, 0.08)], "hello": [(660, 0.07), (880, 0.1)],
     "pop": [(300, 0.04), (900, 0.05)], "land": [(440, 0.05), (330, 0.08)],
     "catch": [(990, 0.05), (1320, 0.07)], "miss": [(260, 0.12)],
+    "toot": [(880, 0.09), (740, 0.13)],
+    "party": [(523, 0.08), (659, 0.08), (784, 0.08), (1047, 0.1), (784, 0.08), (1047, 0.25)],
     "chime": [(784, 0.12), (988, 0.12), (1175, 0.2)], "done": [(523, 0.1), (659, 0.1), (784, 0.1), (1047, 0.25)],
 }
 
@@ -4953,8 +5293,13 @@ def _compose_body(cfg, s, face, d, closed, mouth_open, headphones=False):
     hs, ts, bs = c["hair_style"], c["top_style"], c["bottom_style"]
     hijab = hs in HIJABS
     fh = "none" if female else c.get("facial_hair", "none")
-    dressy = ts in ("dress", "abaya", "galabeya")
-    long_low = ts in ("abaya", "galabeya") or (bs == "long_skirt" and not dressy)
+    bs_v = bs
+    bs = BOTTOM_ALIAS.get(bs, bs)
+    long_hair = hs in ("long", "wavy")
+    shoe_style = c.get("shoe_style", "sneakers")
+    back = c.get("back", "none")
+    dressy = ts in ("dress",) + ROBES
+    long_low = ts in ROBES or (bs == "long_skirt" and not dressy)
     coat = ts == "labcoat"
     coat_c = "#f4f6f8"
     g = Grid(SPR_W, SPR_H, s["dy"])
@@ -4967,7 +5312,28 @@ def _compose_body(cfg, s, face, d, closed, mouth_open, headphones=False):
         R(5, 27, 22, 28, WOOD_L)
         R(5, 29, 6, 31, WOOD_D)
         R(21, 29, 22, 31, WOOD_D)
-    if hs == "long":
+    if back == "cape":
+        cape_c = acc if acc.lower() != OUTLINE else "#c0392b"
+        R(4, 19, 23, 32, cape_c)
+        R(4, 31, 23, 32, shade(cape_c, 0.78))
+        R(12, 20, 15, 31, shade(cape_c, 0.88))
+    elif back == "wings":
+        for i_, y_ in enumerate(range(11, 25)):
+            reach = 5 - i_ // 3 if i_ < 9 else 3 - (i_ - 9) // 2
+            R(max(0, 6 - reach - 1), y_, 6, y_, "#ffffff")
+            R(21, y_, min(27, 21 + reach + 1), y_, "#ffffff")
+            if i_ % 3 == 2:
+                R(max(0, 6 - reach - 1), y_, max(0, 6 - reach - 1), y_, "#dfe6f3")
+                R(min(27, 21 + reach + 1), y_, min(27, 21 + reach + 1), y_, "#dfe6f3")
+    elif back == "backpack":
+        bp = acc if acc.lower() != OUTLINE else "#e0713a"
+        R(3, 17, 6, 27, bp)
+        R(21, 17, 24, 27, bp)
+        R(3, 26, 6, 27, shade(bp, 0.75))
+        R(21, 26, 24, 27, shade(bp, 0.75))
+        R(3, 17, 6, 17, mix(bp, "#ffffff", 0.3))
+        R(21, 17, 24, 17, mix(bp, "#ffffff", 0.3))
+    if long_hair:
         R(5, 6, 8, 25, hair_d)
         R(19, 6, 22, 25, hair_d)
     if hs == "hijab_long" and not s["seat"]:        # back of the khimar
@@ -4994,6 +5360,9 @@ def _compose_body(cfg, s, face, d, closed, mouth_open, headphones=False):
             pass                                    # covered by the abaya or long skirt
         elif dressy or bs == "skirt":
             R(x0 + 1, 28, x1 - 1, bottom, skin)
+        elif bs == "shorts" and bs_v == "capri":
+            R(x0, 28, x1, 30, bot)
+            R(x0 + 1, 31, x1 - 1, bottom, skin)
         elif bs == "shorts":
             R(x0, 28, x1, 29, bot)
             R(x0 + 1, 30, x1 - 1, bottom, skin)
@@ -5003,8 +5372,23 @@ def _compose_body(cfg, s, face, d, closed, mouth_open, headphones=False):
                 P(x0 + 1, 29, mix(bot, "#ffffff", 0.3))
                 R(x0, bottom, x1, bottom, mix(bot, "#ffffff", 0.2))
         off = 1 if d > 0 else (-1 if d < 0 else 0)
-        R(x0 + off, 32 - lift, x1 + off, 32 - lift, shoe)
-        R(x0 + off, 33 - lift, x1 + off, 33 - lift, shade(shoe, 0.7))
+        if shoe_style == "boots":
+            R(x0 + off, 30 - lift, x1 + off, 31 - lift, shoe)
+            R(x0 + off, 30 - lift, x1 + off, 30 - lift, mix(shoe, "#ffffff", 0.25))
+            R(x0 + off, 32 - lift, x1 + off, 32 - lift, shoe)
+            R(x0 + off, 33 - lift, x1 + off, 33 - lift, shade(shoe, 0.6))
+        elif shoe_style == "sandals":
+            R(x0 + off, 32 - lift, x1 + off, 32 - lift, skin)
+            P(x0 + off + 1, 32 - lift, shoe)
+            P(x1 + off - 1, 32 - lift, shoe)
+            R(x0 + off, 33 - lift, x1 + off, 33 - lift, shoe)
+        elif shoe_style == "formal":
+            R(x0 + off, 32 - lift, x1 + off, 32 - lift, "#1b1b24")
+            R(x0 + off, 33 - lift, x1 + off, 33 - lift, "#0e0e14")
+            P(x0 + off + 1, 32 - lift, "#5a6070")
+        else:
+            R(x0 + off, 32 - lift, x1 + off, 32 - lift, shoe)
+            R(x0 + off, 33 - lift, x1 + off, 33 - lift, shade(shoe, 0.7))
     leg(9, 13, s["lift_l"])
     leg(14, 18, s["lift_r"])
     if bs == "pajama" and not dressy and not s["seat"] and not s["perch"]:
@@ -5013,9 +5397,22 @@ def _compose_body(cfg, s, face, d, closed, mouth_open, headphones=False):
     if bs in ("pants", "jeans") and not dressy and not s["seat"] and not s["perch"]:
         for y in range(28, 31):
             P(13, y, bot_d)
+        if bs_v == "trackpants":
+            for y in range(28, 32 - min(s["lift_l"], s["lift_r"])):
+                P(9, y, "#ffffff")
+                P(18, y, "#ffffff")
+        elif bs_v == "cargo":
+            R(9, 29, 10, 30, bot_d)
+            R(17, 29, 18, 30, bot_d)
+            R(9, 29, 10, 29, mix(bot, "#ffffff", 0.25))
+            R(17, 29, 18, 29, mix(bot, "#ffffff", 0.25))
+        elif bs_v == "ripped":
+            P(10, 29, skin)
+            P(11, 30, skin)
+            P(16, 29, skin)
 
     low = 29 if (s["seat"] or s["perch"]) else 31
-    if ts in ("abaya", "galabeya"):
+    if ts in ROBES:
         R(8, 19, 19, 27, top)
         R(7, 28, 20, low, top)
         R(7, low, 20, low, top_d)
@@ -5172,6 +5569,129 @@ def _compose_body(cfg, s, face, d, closed, mouth_open, headphones=False):
         R(11, 19, 16, 19, top_d)
         R(8, 20, 8, 26, "#ffffff")
         R(19, 20, 19, 26, "#ffffff")
+    elif ts == "striped":
+        light = mix(top, "#ffffff", 0.7)
+        for y_ in range(20, 27, 2):
+            R(8, y_, 19, y_, light)
+        R(12, 19, 15, 19, skin)
+    elif ts == "turtleneck":
+        R(10, 19, 17, 20, top_d)
+        for x_ in range(10, 18, 2):
+            P(x_, 19, mix(top, "#ffffff", 0.25))
+        R(8, 26, 19, 27, top_d)
+    elif ts == "cardigan":
+        R(12, 19, 15, 27, "#f4efe4")
+        R(11, 19, 11, 27, top_d)
+        R(16, 19, 16, 27, top_d)
+        for y_ in (21, 23, 25):
+            P(16, y_, "#c9a27e")
+        for x_, y_ in ((9, 21), (9, 23), (9, 25), (18, 22), (18, 24), (18, 26)):
+            P(x_, y_, mix(top, "#ffffff", 0.22))
+        R(9, 26, 10, 27, top_d)
+    elif ts == "denim":
+        R(12, 19, 15, 27, "#f2f2f2")
+        R(11, 19, 11, 27, top_d)
+        R(16, 19, 16, 27, top_d)
+        R(11, 19, 12, 19, mix(top, "#ffffff", 0.3))
+        R(15, 19, 16, 19, mix(top, "#ffffff", 0.3))
+        R(9, 22, 10, 23, mix(top, "#ffffff", 0.22))
+        R(17, 22, 18, 23, mix(top, "#ffffff", 0.22))
+        P(9, 22, "#e8c36a")
+        P(18, 22, "#e8c36a")
+        R(8, 26, 19, 26, top_d)
+    elif ts == "leather":
+        R(13, 19, 13, 27, "#c9ced6")
+        R(11, 19, 12, 21, top_d)
+        R(14, 19, 16, 21, top_d)
+        for y_ in (22, 23, 24):
+            P(9, y_, mix(top, "#ffffff", 0.35))
+        P(18, 23, mix(top, "#ffffff", 0.35))
+        R(8, 26, 19, 26, top_d)
+    elif ts == "puffer":
+        for y_ in (21, 24):
+            R(8, y_, 19, y_, top_d)
+        for y_ in (20, 23, 26):
+            R(9, y_, 18, y_, mix(top, "#ffffff", 0.2))
+        R(10, 19, 17, 19, top_d)
+        R(13, 19, 13, 27, top_d)
+    elif ts == "hawaiian":
+        for x_, y_, cc in ((9, 21, "#ffd166"), (12, 23, "#ff6b9d"), (16, 21, "#ffffff"), (10, 25, "#ffffff"),
+                           (15, 25, "#ffd166"), (18, 23, "#ff6b9d"), (11, 21, "#ffffff"), (17, 26, "#ff6b9d")):
+            P(x_, y_, cc)
+        R(11, 19, 12, 20, mix(top, "#ffffff", 0.4))
+        R(15, 19, 16, 20, mix(top, "#ffffff", 0.4))
+        R(13, 20, 14, 22, "#f4f4f4")
+    elif ts == "blazer":
+        R(12, 19, 15, 27, "#e8eaf0")
+        R(11, 19, 11, 25, top_d)
+        R(16, 19, 16, 25, top_d)
+        R(11, 19, 12, 20, mix(top, "#ffffff", 0.2))
+        R(15, 19, 16, 20, mix(top, "#ffffff", 0.2))
+        P(9, 22, "#ffffff")
+        P(12, 26, mix(top, "#ffffff", 0.4))
+        P(12, 24, mix(top, "#ffffff", 0.4))
+    elif ts == "gown":
+        R(11, 19, 16, 20, "#f4f4f8")
+        R(13, 19, 14, low, top_d)
+        R(8, 19, 9, low, top_d)
+        R(18, 19, 19, low, top_d)
+        P(13, 22, "#f9c74f")
+        P(14, 22, "#f9c74f")
+        R(13, 23, 14, 25, "#f9c74f")
+    elif ts == "wizard":
+        for x_, y_ in ((10, 22), (16, 25), (12, 28), (15, 21), (9, 26), (17, 29)):
+            if y_ <= low:
+                R(x_, y_, x_, y_, "#f9c74f")
+        R(8, 25, 19, 25, "#f9c74f")
+        R(11, 19, 16, 19, shade(top, 0.7))
+    elif ts == "karate":
+        for i_ in range(5):
+            P(11 + i_, 19 + i_, top_d)
+            P(16 - i_, 19 + i_, top_d)
+        R(8, 24, 19, 25, "#2a2a36")
+        R(13, 26, 14, 27, "#2a2a36")
+    elif ts == "space":
+        R(9, 19, 18, 20, mix(top, "#9aa6cc", 0.4))
+        R(11, 21, 16, 24, "#4a5568")
+        P(12, 22, "#e05d6f")
+        P(13, 22, "#4cc9f0")
+        P(14, 22, "#f9c74f")
+        P(15, 22, "#40a02b")
+        R(9, 22, 10, 23, "#3a7bd5")
+        R(8, 26, 19, 26, mix(top, "#9aa6cc", 0.4))
+    elif ts == "raincoat":
+        R(13, 19, 14, 27, top_d)
+        R(9, 19, 18, 20, top_d)
+        for y_ in (21, 23, 25):
+            P(12, y_, shade(top, 0.6))
+        R(9, 24, 11, 25, top_d)
+        R(16, 24, 18, 25, top_d)
+        P(10, 21, mix(top, "#ffffff", 0.45))
+        P(17, 22, mix(top, "#ffffff", 0.45))
+    elif ts == "referee":
+        for x_ in range(8, 20, 2):
+            R(x_, 19, x_, 27, "#f4f4f4")
+        R(12, 19, 15, 19, "#f4f4f4")
+        P(16, 22, "#f9c74f")
+    elif ts == "superhero":
+        R(11, 21, 16, 24, "#f9c74f")
+        R(12, 25, 15, 25, "#f9c74f")
+        R(13, 26, 14, 26, "#f9c74f")
+        R(13, 22, 14, 24, top)
+        R(8, 26, 19, 26, "#f9c74f")
+    elif ts == "tank":
+        R(8, 19, 9, 19, skin)
+        R(18, 19, 19, 19, skin)
+        R(11, 19, 16, 19, skin)
+        R(8, 26, 19, 27, top_d)
+    elif ts == "kimono":
+        R(8, 19, 19, 19, "#f4f4f8")
+        for i_ in range(4):
+            P(11 + i_, 19 + i_, "#f4f4f8")
+            P(16 - i_, 19 + i_, "#f4f4f8")
+        R(8, 23, 19, 25, "#e05d6f")
+        R(8, 23, 19, 23, mix("#e05d6f", "#ffffff", 0.3))
+        R(12, 24, 15, 27, "#e05d6f")
     elif coat:
         R(12, 19, 15, 22, top)                      # shirt colour shows at the collar
         R(13, 23, 14, 27, shade(coat_c, 0.85))
@@ -5183,9 +5703,12 @@ def _compose_body(cfg, s, face, d, closed, mouth_open, headphones=False):
     if bs == "skirt" and not dressy:
         R(8, 27, 19, 29, bot)
         R(7, 29, 20, 29, bot_d)
+        if bs_v == "pleated":
+            for x_ in (9, 11, 13, 15, 17, 19):
+                R(x_, 28, x_, 29, bot_d)
 
-    sleeve = coat_c if coat else top
-    sleeve_d = shade(coat_c, 0.85) if coat else top_d
+    sleeve = coat_c if coat else (skin if ts == "tank" else top)
+    sleeve_d = shade(coat_c, 0.85) if coat else (skin_d if ts == "tank" else top_d)
 
     def arm(side_, kind):
         x0 = 6 if side_ < 0 else 20
@@ -5220,6 +5743,15 @@ def _compose_body(cfg, s, face, d, closed, mouth_open, headphones=False):
                     P(outer, y, "#ffffff")
     arm(-1, s["arm_l"])
     arm(1, s["arm_r"])
+    if back == "backpack":
+        strap = shade(acc if acc.lower() != OUTLINE else "#e0713a", 0.7)
+        R(10, 19, 10, 25, strap)
+        R(17, 19, 17, 25, strap)
+    elif back == "cape":
+        cape_c = acc if acc.lower() != OUTLINE else "#c0392b"
+        R(10, 19, 17, 19, cape_c)
+        P(12, 19, "#f9c74f")
+        P(15, 19, "#f9c74f")
     if hs == "hijab_long":                          # khimar drapes over the shoulders and chest
         R(6, 18, 21, 24, hc)
         R(5, 20, 22, 23, hc)
@@ -5258,6 +5790,13 @@ def _compose_body(cfg, s, face, d, closed, mouth_open, headphones=False):
             R(9, 2, 14, 2, hc_l)
             if side:                                # more cloth at the back of the head
                 R(4, 6, 4, 17, hc)
+    elif hs == "bald":
+        R(9, 3, 18, 3, skin)
+        R(8, 4, 19, 4, skin)
+        P(10, 4, mix(skin, "#ffffff", 0.35))
+        P(11, 3, mix(skin, "#ffffff", 0.35))
+        P(7, 9, hair)
+        P(20, 9, hair)
     elif hs == "buzz":
         buzz = mix(hair, skin, 0.35)
         R(8, 3, 19, 3, hair)
@@ -5272,7 +5811,7 @@ def _compose_body(cfg, s, face, d, closed, mouth_open, headphones=False):
         R(17, 8, 20, 8, hair)
         R(7, 9, 8, 9, hair)
         R(19, 9, 20, 9, hair)
-        if hs == "long":
+        if long_hair:
             R(6, 4, 7, 14, hair)
             R(20, 4, 21, 14, hair)
         else:
@@ -5297,6 +5836,81 @@ def _compose_body(cfg, s, face, d, closed, mouth_open, headphones=False):
         elif hs == "bun":
             R(11, 0, 16, 1, hair)
             P(12, 0, hair_l)
+        elif hs == "afro":
+            R(8, -1, 19, 0, hair)
+            R(6, 0, 21, 1, hair)
+            R(4, 1, 23, 6, hair)
+            R(4, 7, 6, 12, hair)
+            R(21, 7, 23, 12, hair)
+            for x_, y_ in ((8, 1), (12, 0), (17, 1), (6, 3), (21, 3), (14, 2), (10, 4)):
+                P(x_, y_, hair_l)
+        elif hs == "mohawk":
+            side_c = mix(skin, hair, 0.28)
+            R(7, 3, 11, 8, side_c)
+            R(16, 3, 20, 8, side_c)
+            R(12, 0, 15, 7, hair)
+            R(12, -1, 15, 0, hair)
+            R(13, 1, 14, 5, hair_l)
+        elif hs == "pigtails":
+            for tx_ in (3, 23):
+                R(tx_, 5, tx_ + 1, 7, hair)
+                R(tx_, 8, tx_ + 1, 15, hair)
+                R(tx_, 16, tx_ + 1, 16, hair_d)
+            R(5, 6, 6, 7, acc if acc != OUTLINE else "#e05d6f")
+            R(21, 6, 22, 7, acc if acc != OUTLINE else "#e05d6f")
+        elif hs == "braid":
+            for i_, y_ in enumerate(range(6, 22)):
+                P(21 if i_ % 2 == 0 else 22, y_, hair)
+                P(22 if i_ % 2 == 0 else 21, y_, hair_d)
+                P(21, y_, hair if i_ % 2 == 0 else hair_d)
+                P(22, y_, hair_d if i_ % 2 == 0 else hair)
+            R(21, 22, 22, 22, acc if acc != OUTLINE else "#e05d6f")
+        elif hs == "bob":
+            R(6, 4, 7, 14, hair)
+            R(20, 4, 21, 14, hair)
+            R(7, 14, 8, 15, hair_d)
+            R(19, 14, 20, 15, hair_d)
+            R(8, 8, 19, 8, hair)
+        elif hs == "side_part":
+            R(8, 8, 15, 8, hair)
+            P(11, 3, hair_d)
+            P(11, 4, hair_d)
+            P(11, 5, hair_d)
+            R(12, 3, 18, 4, hair_l)
+        elif hs == "messy":
+            for x_, y_ in ((8, 1), (10, 0), (13, 1), (16, 0), (19, 1), (17, 2), (11, 1)):
+                P(x_, y_, hair)
+            for x_ in (10, 14, 18):
+                P(x_, 8, hair)
+                P(x_, 9, hair_d)
+            P(12, 3, hair_l)
+        elif hs == "slick":
+            R(8, 8, 19, 9, skin)
+            R(8, 7, 19, 7, hair)
+            P(7, 8, hair)
+            P(20, 8, hair)
+            for x_ in range(9, 19, 2):
+                P(x_, 3, hair_l)
+                P(x_ + 1, 5, hair_l)
+        elif hs == "undercut":
+            side_c = mix(skin, hair, 0.28)
+            R(7, 4, 8, 8, side_c)
+            R(19, 4, 20, 8, side_c)
+            R(9, 1, 18, 1, hair)
+            R(8, 2, 19, 2, hair)
+            R(10, 2, 14, 2, hair_l)
+        elif hs == "twin_buns":
+            for bx_ in (7, 17):
+                R(bx_, -1, bx_ + 3, 0, hair)
+                R(bx_ - 1, 0, bx_ + 4, 1, hair)
+                P(bx_ + 1, 0, hair_l)
+        elif hs == "wavy":
+            for y_ in range(6, 14, 2):
+                P(5, y_, hair)
+                P(22, y_, hair)
+            for y_ in range(15, 25, 2):
+                P(8, y_, hair_l)
+                P(19, y_, hair_l)
         elif hs == "ponytail":
             tx = 4 if side else 21
             R(tx, 5, tx + 2, 7, hair)
@@ -5370,8 +5984,52 @@ def _compose_body(cfg, s, face, d, closed, mouth_open, headphones=False):
                 P(x, y, col)
     elif fh == "mustache":
         R(11 + fx * 2, 15, 16 + fx * 2, 15, beard)
+    elif fh == "goatee":
+        R(11, 18, 16, 19, beard)
+        R(12, 20, 15, 20, beard)
+    elif fh == "handlebar":
+        R(10 + fx, 15, 17 + fx, 15, beard)
+        P(9 + fx, 14, beard)
+        P(18 + fx, 14, beard)
+        P(9 + fx, 15, beard)
+        P(18 + fx, 15, beard)
+    elif fh == "long_beard":
+        cells = [(x, y) for y in range(15, 19) for x in range(8, 20)]
+        cells += [(x, 19) for x in range(9, 19)] + [(x, 20) for x in range(10, 18)]
+        cells += [(x, 21) for x in range(11, 17)] + [(x, 22) for x in range(12, 16)] + [(13, 23), (14, 23)]
+        cells += [(7, y) for y in range(11, 18)] + ([(20, y) for y in range(11, 18)] if not side else [])
+        for x, y in cells:
+            if (x, y) not in mouth and (x, y) not in ((7, 18), (20, 18)):
+                P(x, y, beard)
+    elif fh == "sideburns":
+        R(7, 10, 8, 16, beard)
+        if not side:
+            R(19, 10, 20, 16, beard)
+    elif fh == "chinstrap":
+        for x_ in range(8, 20):
+            P(x_, 18, beard)
+        R(7, 12, 7, 17, beard)
+        if not side:
+            R(20, 12, 20, 17, beard)
     for x, y in mouth:
         P(x, y, mcol)
+    mark = c.get("face_mark", "none")
+    if mark == "freckles":
+        fk = mix(skin, "#8a4a2a", 0.45)
+        for x_, y_ in ((9, 13), (11, 13), (10, 14), (16, 13), (18, 13), (17, 14)):
+            P(x_ + fx, y_, fk)
+    elif mark == "mole":
+        P(17 + fx, 15, "#5a3a2a")
+    elif mark == "scar":
+        for x_, y_ in ((9, 13), (10, 14), (11, 15)):
+            P(x_ + fx, y_, "#d98a8a")
+    elif mark == "rosy":
+        R(8 + fx, 13, 10 + fx, 14, "#f4a0a8")
+        R(17 + fx, 13, 19 + fx, 14, "#f4a0a8")
+    elif mark == "bandaid":
+        R(16 + fx, 13, 19 + fx, 14, "#f2c9a0")
+        P(17 + fx, 13, "#d9a77a")
+        P(18 + fx, 14, "#d9a77a")
 
     scarf = c.get("scarf")
     if scarf:
@@ -5409,6 +6067,54 @@ def _compose_body(cfg, s, face, d, closed, mouth_open, headphones=False):
         R(13, 23, 14, 24, "#6c7aa8")
         P(13, 23, "#c4ccec")
         P(15, 22, "#c9ced6")
+    elif neck == "bowtie":
+        R(10, 19, 12, 20, "#e64553")
+        R(15, 19, 17, 20, "#e64553")
+        R(13, 19, 14, 20, "#b02a37")
+    elif neck == "tie":
+        R(13, 19, 14, 20, "#b03040")
+        R(13, 21, 14, 25, "#c94455")
+        P(13, 26, "#c94455")
+        P(13, 22, "#e07a88")
+    elif neck == "pearls":
+        for x_, y_ in ((9, 19), (10, 20), (11, 21), (12, 21), (13, 21), (14, 21), (15, 21), (16, 21), (17, 20),
+                       (18, 19)):
+            P(x_, y_, "#f4f4f8")
+        P(12, 21, "#dfe3ee")
+        P(15, 21, "#dfe3ee")
+    elif neck == "pendant":
+        for x_, y_ in ((10, 19), (11, 20), (12, 21), (13, 22), (14, 22), (15, 21), (16, 20), (17, 19)):
+            P(x_, y_, "#f9c74f")
+        R(13, 23, 14, 24, "#4cc9f0")
+        P(13, 23, "#bdeaff")
+    elif neck == "lei":
+        for i_, (x_, y_) in enumerate(((9, 19), (10, 20), (11, 21), (12, 21), (13, 22), (14, 22), (15, 21), (16, 21),
+                                       (17, 20), (18, 19))):
+            P(x_, y_, ("#ff6b9d", "#f9c74f", "#ff8a5c", "#ffffff")[i_ % 4])
+    elif neck == "star_badge":
+        P(17, 21, "#f9c74f")
+        R(16, 22, 18, 22, "#f9c74f")
+        R(15, 23, 19, 23, "#f9c74f")
+        P(16, 24, "#f9c74f")
+        P(18, 24, "#f9c74f")
+        P(17, 22, "#fff1b8")
+    elif neck == "dog_tags":
+        for x_, y_ in ((11, 19), (12, 20), (13, 21), (14, 21), (15, 20), (16, 19)):
+            P(x_, y_, "#aab1bb")
+        R(13, 22, 14, 24, "#c9ced6")
+        R(13, 22, 13, 24, "#e3e7ec")
+    elif neck == "muffler":
+        mf = acc if acc.lower() != OUTLINE else "#c0392b"
+        R(8, 19, 19, 20, mf)
+        R(8, 19, 19, 19, mix(mf, "#ffffff", 0.25))
+        R(16, 21, 18, 25, mf)
+        R(16, 25, 18, 25, shade(mf, 0.75))
+        for y_ in (22, 24):
+            R(16, y_, 18, y_, mix(mf, "#ffffff", 0.3))
+    elif neck == "bell":
+        R(10, 19, 17, 19, "#e64553")
+        R(13, 20, 14, 21, "#f9c74f")
+        P(13, 20, "#fff1b8")
     elif neck == "whistle":
         R(12, 19, 12, 22, "#e64553")
         R(15, 19, 15, 22, "#e64553")
@@ -5459,6 +6165,144 @@ def _compose_body(cfg, s, face, d, closed, mouth_open, headphones=False):
         R(11, 2, 16, 4, "#f9c74f")
         P(13, 3, "#e09f3e")
         R(5, 7, 22, 7, shade(fc, 0.72))
+    hat_ok = not hijab
+    ac_ = acc if acc.lower() != OUTLINE else None
+    if a == "party_hat":
+        pc = ac_ or "#e05d8f"
+        R(12, 0, 15, 0, pc)
+        R(11, 1, 16, 1, "#f9c74f")
+        R(10, 2, 17, 2, pc)
+        R(9, 3, 18, 3, "#f9c74f")
+        R(8, 4, 19, 4, pc)
+        R(8, 5, 19, 5, shade(pc, 0.78))
+        P(13, 0, "#ffffff")
+        P(10, 4, "#ffffff")
+        P(17, 4, "#ffffff")
+    elif a == "top_hat" and hat_ok:
+        R(9, 0, 18, 4, "#23232f")
+        R(9, 3, 18, 3, "#e05d6f")
+        R(6, 5, 21, 5, "#23232f")
+        P(10, 1, "#4a4a5c")
+        P(10, 2, "#4a4a5c")
+    elif a == "cowboy" and hat_ok:
+        cb = ac_ or "#8a5a2b"
+        R(9, 1, 18, 4, cb)
+        R(12, 1, 15, 1, shade(cb, 0.75))
+        R(8, 4, 19, 4, shade(cb, 0.8))
+        R(3, 5, 24, 5, cb)
+        R(2, 4, 3, 4, cb)
+        R(24, 4, 25, 4, cb)
+        R(3, 6, 24, 6, shade(cb, 0.7))
+    elif a == "beret" and hat_ok:
+        bt = ac_ or "#b0413e"
+        R(7, 2, 19, 4, bt)
+        R(6, 3, 20, 5, bt)
+        R(6, 5, 20, 5, shade(bt, 0.75))
+        P(13, 1, shade(bt, 0.7))
+        P(14, 1, shade(bt, 0.7))
+        P(9, 3, mix(bt, "#ffffff", 0.3))
+    elif a == "santa_hat":
+        R(8, 2, 19, 5, "#d63a3a")
+        R(10, 1, 17, 1, "#d63a3a")
+        R(18, 0, 21, 1, "#d63a3a")
+        R(21, 1, 23, 3, "#d63a3a")
+        R(22, 3, 24, 5, "#ffffff")
+        R(7, 5, 20, 6, "#ffffff")
+        R(7, 6, 20, 6, "#dfe3ee")
+    elif a == "headband" and not hijab:
+        hb = ac_ or "#e05d6f"
+        R(7, 5, 20, 5, hb)
+        P(8, 5, mix(hb, "#ffffff", 0.3))
+        R(18, 4, 20, 4, hb)
+    elif a == "flower":
+        R(17, 2, 19, 4, "#ff6b9d")
+        P(18, 3, "#f9c74f")
+        P(16, 3, "#ff8fb8")
+        P(20, 3, "#ff8fb8")
+        P(18, 1, "#ff8fb8")
+        P(18, 5, "#ff8fb8")
+    elif a == "bandana" and hat_ok:
+        bd = ac_ or "#c0392b"
+        R(7, 3, 20, 6, bd)
+        for x_ in range(8, 20, 3):
+            P(x_, 4, "#ffffff")
+            P(x_ + 1, 5, "#ffffff")
+        R(21, 5, 23, 7, bd)
+        R(22, 8, 23, 9, shade(bd, 0.8))
+        R(7, 6, 20, 6, shade(bd, 0.8))
+    elif a == "taqiyah" and hat_ok:
+        R(9, 2, 18, 2, "#f4f4f8")
+        R(8, 3, 19, 5, "#f4f4f8")
+        for x_ in range(9, 19, 2):
+            P(x_, 3, "#c9ced6")
+            P(x_ + 1, 4, "#c9ced6")
+        R(8, 5, 19, 5, "#dfe3ee")
+    elif a == "wizard_hat" and hat_ok:
+        wz = ac_ or "#3a4a9a"
+        R(12, 0, 15, 0, wz)
+        R(11, 1, 16, 1, wz)
+        R(10, 2, 17, 2, wz)
+        R(9, 3, 18, 3, wz)
+        R(6, 4, 21, 5, wz)
+        R(6, 5, 21, 5, shade(wz, 0.75))
+        P(12, 2, "#f9c74f")
+        P(15, 3, "#f9c74f")
+        P(13, 1, "#f9c74f")
+    elif a == "sailor" and hat_ok:
+        R(8, 1, 19, 4, "#f4f4f8")
+        R(7, 5, 20, 5, "#2b3e6b")
+        P(9, 5, "#ffffff")
+        P(12, 5, "#ffffff")
+        P(15, 5, "#ffffff")
+        P(18, 5, "#ffffff")
+        R(8, 1, 19, 1, "#dfe3ee")
+    elif a == "cat_ears":
+        for x0_ in (8, 17):
+            R(x0_, 0, x0_ + 2, 0, hair)
+            R(x0_ - 1, 1, x0_ + 3, 2, hair)
+            P(x0_ + 1, 1, "#f29aa0")
+            P(x0_ + 1, 2, "#f29aa0")
+    elif a == "bunny_ears":
+        for x0_ in (9, 16):
+            R(x0_, 0, x0_ + 1, 3, "#f4f4f8")
+            P(x0_ + 1 if x0_ == 9 else x0_, 1, "#f29aa0")
+            P(x0_ + 1 if x0_ == 9 else x0_, 2, "#f29aa0")
+    elif a == "halo":
+        R(10, 0, 17, 0, "#f9c74f")
+        R(9, 1, 10, 1, "#f9c74f")
+        R(17, 1, 18, 1, "#f9c74f")
+        R(11, 0, 12, 0, "#fff1b8")
+    elif a == "round_glasses":
+        gc = ac_ or "#3a3a48"
+        for x0_ in (8, 16):
+            R(x0_ + fx + 1, 10, x0_ + fx + 2, 10, gc)
+            R(x0_ + fx + 1, 13, x0_ + fx + 2, 13, gc)
+            R(x0_ + fx, 11, x0_ + fx, 12, gc)
+            R(x0_ + fx + 3, 11, x0_ + fx + 3, 12, gc)
+        R(12 + fx, 11, 15 + fx, 11, gc)
+        P(7, 11, gc)
+        if not side:
+            P(20, 11, gc)
+    elif a == "monocle":
+        gc = ac_ or "#c9a227"
+        R(17 + fx, 10, 18 + fx, 10, gc)
+        R(17 + fx, 13, 18 + fx, 13, gc)
+        R(16 + fx, 11, 16 + fx, 12, gc)
+        R(19 + fx, 11, 19 + fx, 12, gc)
+        for y_ in range(14, 20):
+            P(19 + fx, y_, "#c9ced6")
+    elif a == "eyepatch":
+        R(8 + fx, 10, 12 + fx, 13, "#1b1b24")
+        for i_ in range(5):
+            P(7 + i_ // 2, 9 - i_ // 3 + 1, "#1b1b24")
+        R(13 + fx, 9, 20, 9, "#1b1b24")
+    elif a == "mask":
+        R(8, 14, 19, 18, "#a8d8f0")
+        R(8, 14, 19, 14, "#d6eefa")
+        for y_ in (15, 16, 17):
+            R(9, y_, 18, y_, "#8cc8e8" if y_ % 2 else "#a8d8f0")
+        P(7, 15, "#dfe3ee")
+        P(20, 15, "#dfe3ee")
     if a == "glasses":
         gc = acc if acc.lower() != OUTLINE else "#2b2b38"      # not the outline colour, so HD art keeps the frame thin
         for x0 in (8, 16):
@@ -6074,6 +6918,35 @@ def draw_dizzy(c, cx, y, t, u):
     for k in range(3):
         a = t * 5 + k * 2.09
         draw_star(c, cx + math.cos(a) * 9 * u, y + math.sin(a) * 2.5 * u, 2.2 * u, ("#f9e2af", "#fab387", "#f5c2e7")[k])
+
+
+def draw_party_horn(c, x, y, u, ext, side, t):
+    """A striped party blower coming out of the mouth: a small curl when resting, a long tube while blown."""
+    cols = ("#e84393", "#f7d02c", "#3a7bd5", "#2ecc71")
+    h = 1.7 * u
+    if ext < 0.12:
+        r = 1.5 * u
+        c.create_oval(x + side * 1.2 * u - r, y - r, x + side * 1.2 * u + r, y + r, fill="#f7d02c", outline=OUTLINE,
+                      width=1)
+        return
+    length = u * (2.5 + 11 * ext)
+    c.create_rectangle(min(x, x + side * 1.6 * u), y - h / 2, max(x, x + side * 1.6 * u), y + h / 2,
+                       fill="#d9d9e3", outline=OUTLINE, width=1)
+    seg = 1.6 * u
+    n = max(1, int(length / seg))
+    for i in range(n):
+        a = x + side * (1.6 * u + i * seg)
+        b = a + side * seg
+        hh = h * (0.6 + 0.5 * (i + 1) / n)
+        c.create_rectangle(min(a, b), y - hh / 2, max(a, b), y + hh / 2, fill=cols[i % len(cols)], outline=OUTLINE,
+                           width=1)
+    tip = x + side * (1.6 * u + n * seg)
+    c.create_oval(tip - 0.7 * u, y - h * 0.7, tip + 0.7 * u, y + h * 0.7, fill="#ffffff", outline=OUTLINE, width=1)
+    for k in range(3):                              # little streamers flying off the end
+        ang = (k - 1) * 0.55 + math.sin(t * 20 + k) * 0.12
+        c.create_line(tip, y, tip + side * 4.5 * u * math.cos(ang), y + 4.5 * u * math.sin(ang),
+                      fill=cols[(k + 1) % len(cols)], width=2)
+
 
 
 def draw_confetti(c, bits, t0, now, cx, y):
@@ -6746,69 +7619,523 @@ def wiki_summary(topic, lang="ar"):
     return None
 
 
-def ai_reply(store, messages, system):
-    """Asks the AI chosen in Settings (Gemini or Claude) for a reply. messages: [(role, text)]. None on failure."""
-    key = (store.get("ai_key") or "").strip()
-    prov = store.get("ai_provider", "gemini")
-    if not key:
-        return None
+# ---------------------------------------------------------------------------
+# Models: paste one API key, the app finds the provider, lists its models, and keeps per-model usage
+# (calls, tokens, time, money). Works with OpenAI-style, Anthropic and Gemini APIs, plus any custom/local server.
+# ---------------------------------------------------------------------------
+MODELS_LOCK = threading.RLock()
+MODELS_DIRTY = [False]
+# id: (display name, API kind, base url)
+PROVIDERS = {
+    "openai": ("OpenAI", "openai", "https://api.openai.com/v1"),
+    "anthropic": ("Anthropic Claude", "anthropic", "https://api.anthropic.com/v1"),
+    "gemini": ("Google Gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta"),
+    "openrouter": ("OpenRouter", "openai", "https://openrouter.ai/api/v1"),
+    "groq": ("Groq", "openai", "https://api.groq.com/openai/v1"),
+    "xai": ("xAI Grok", "openai", "https://api.x.ai/v1"),
+    "deepseek": ("DeepSeek", "openai", "https://api.deepseek.com/v1"),
+    "mistral": ("Mistral AI", "openai", "https://api.mistral.ai/v1"),
+    "together": ("Together AI", "openai", "https://api.together.xyz/v1"),
+    "fireworks": ("Fireworks AI", "openai", "https://api.fireworks.ai/inference/v1"),
+    "perplexity": ("Perplexity", "openai", "https://api.perplexity.ai"),
+    "cerebras": ("Cerebras", "openai", "https://api.cerebras.ai/v1"),
+    "cohere": ("Cohere", "openai", "https://api.cohere.ai/compatibility/v1"),
+    "huggingface": ("Hugging Face", "openai", "https://router.huggingface.co/v1"),
+    "nvidia": ("NVIDIA NIM", "openai", "https://integrate.api.nvidia.com/v1"),
+    "moonshot": ("Moonshot Kimi", "openai", "https://api.moonshot.ai/v1"),
+    "qwen": ("Alibaba Qwen", "openai", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
+    "siliconflow": ("SiliconFlow", "openai", "https://api.siliconflow.com/v1"),
+    "custom": ("Custom / local", "openai", ""),
+}
+KEY_PREFIX = (("sk-ant-", "anthropic"), ("sk-or-", "openrouter"), ("AIza", "gemini"), ("gsk_", "groq"),
+              ("xai-", "xai"), ("pplx-", "perplexity"), ("hf_", "huggingface"), ("csk-", "cerebras"),
+              ("nvapi-", "nvidia"), ("fw_", "fireworks"), ("sk-proj-", "openai"), ("sk-svcacct-", "openai"))
+PROBE_ORDER = ("openai", "deepseek", "moonshot", "qwen", "siliconflow", "mistral", "together", "cohere", "fireworks",
+               "groq", "xai", "openrouter", "cerebras", "nvidia", "huggingface", "perplexity")
+PERPLEXITY_MODELS = ("sonar", "sonar-pro", "sonar-reasoning", "sonar-reasoning-pro", "sonar-deep-research")
+NON_CHAT = re.compile(r"embed|whisper|tts|dall-e|moderation|rerank|transcribe|speech|audio|realtime|imagen|veo|"
+                      r"babbage|davinci|aqa|image-gen|-image|guard|vision-preview|search-preview", re.I)
+# default model to pick for a new key, best match first
+DEFAULT_PICK = {
+    "anthropic": (r"haiku",), "gemini": (r"gemini-2\.5-flash$", r"gemini-flash-latest", r"flash(?!.*(lite|image|tts))"),
+    "openai": (r"^gpt-4o-mini$", r"gpt-5-mini", r"gpt-4\.1-mini", r"mini"),
+    "groq": (r"llama-3\.3-70b", r"llama-3\.1-8b", r"llama"), "deepseek": (r"deepseek-chat",),
+    "xai": (r"grok-3-mini", r"grok-4-fast", r"grok"), "mistral": (r"mistral-small", r"mistral-medium"),
+    "openrouter": (r"openai/gpt-4o-mini", r"google/gemini-2\.0-flash", r"mini|flash"),
+    "perplexity": (r"^sonar$",), "together": (r"llama-3\.3-70b", r"llama"), "fireworks": (r"llama", r"qwen"),
+    "cerebras": (r"llama", r"qwen"), "moonshot": (r"kimi", r"moonshot"), "qwen": (r"qwen-plus", r"qwen-turbo", r"qwen"),
+}
+# approximate USD per 1M tokens (input, output); the owner can edit any price on the page
+PRICE_TABLE = (
+    (r"opus", (5.0, 25.0)), (r"sonnet", (3.0, 15.0)), (r"haiku", (1.0, 5.0)),
+    (r"gpt-5-nano", (0.05, 0.4)), (r"gpt-5-mini", (0.25, 2.0)), (r"gpt-5", (1.25, 10.0)),
+    (r"gpt-4o-mini", (0.15, 0.6)), (r"gpt-4o", (2.5, 10.0)), (r"gpt-4\.1-nano", (0.1, 0.4)),
+    (r"gpt-4\.1-mini", (0.4, 1.6)), (r"gpt-4\.1", (2.0, 8.0)), (r"o4-mini", (1.1, 4.4)), (r"o3-mini", (1.1, 4.4)),
+    (r"(^|/)o3", (2.0, 8.0)), (r"gpt-3\.5", (0.5, 1.5)),
+    (r"gemini.*2\.5.*pro", (1.25, 10.0)), (r"gemini.*flash.*lite", (0.1, 0.4)), (r"gemini.*2\.5.*flash", (0.3, 2.5)),
+    (r"gemini.*2\.0.*flash", (0.1, 0.4)), (r"gemini.*1\.5.*flash", (0.075, 0.3)), (r"gemini.*pro", (1.25, 10.0)),
+    (r"gemini.*flash", (0.3, 2.5)),
+    (r"deepseek.*(reasoner|r1)", (0.55, 2.19)), (r"deepseek", (0.27, 1.1)),
+    (r"grok-4-fast", (0.2, 0.5)), (r"grok-4", (3.0, 15.0)), (r"grok-3-mini", (0.3, 0.5)), (r"grok", (3.0, 15.0)),
+    (r"mistral-large", (2.0, 6.0)), (r"mistral-medium", (0.4, 2.0)), (r"mistral-small", (0.2, 0.6)),
+    (r"llama.*(70b|405b)", (0.6, 0.8)), (r"llama", (0.1, 0.2)), (r"qwen", (0.4, 1.2)), (r"kimi|moonshot", (0.6, 2.5)),
+    (r"sonar-pro", (3.0, 15.0)), (r"sonar", (1.0, 1.0)),
+)
+# what a model is good for: (regex on the model id, Arabic, English)
+MODEL_NOTES = (
+    (r"opus", "أقوى موديل في عيلة Claude: تفكير عميق ومهام طويلة ومعقدة", "Claude's strongest: deep reasoning and long, complex tasks"),
+    (r"sonnet", "متوازن: ذكي وسريع، مناسب لمعظم الشغل اليومي والكود", "Balanced: smart and fast, great for daily work and code"),
+    (r"haiku", "الأسرع والأرخص في Claude، مناسب للردود السريعة والشات", "Claude's fastest and cheapest, good for quick replies and chat"),
+    (r"gpt-5", "موديل OpenAI الأحدث: ذكي وبيفهم صور ونصوص وبيفكر قبل ما يرد", "OpenAI's newest: smart, understands images and text, reasons before replying"),
+    (r"gpt-4o|gpt-4\.1", "موديل عام من OpenAI بيفهم النصوص والصور ويرد بسرعة", "General OpenAI model that reads text and images quickly"),
+    (r"(^|/)o\d", "موديل تفكير (Reasoning): بيحل مسائل وكود صعب خطوة خطوة", "A reasoning model: solves hard maths and code step by step"),
+    (r"reasoner|r1|thinking|reason", "موديل تفكير: بياخد وقت أطول بس بيحل مسائل صعبة", "A thinking model: slower but solves hard problems"),
+    (r"flash.*lite|nano", "صغير جدا ورخيص جدا، مناسب لردود بسيطة كتير", "Tiny and very cheap, for lots of simple replies"),
+    (r"mini|flash|small|turbo|instant|8b", "سريع ورخيص، مناسب للشات والأسئلة اليومية", "Fast and cheap, great for chat and everyday questions"),
+    (r"gemini.*pro", "أقوى موديل في Gemini: تحليل وكود ومستندات طويلة", "Gemini's strongest: analysis, code and long documents"),
+    (r"gemini", "موديل Google بيفهم نصوص وصور ومستندات", "Google model for text, images and documents"),
+    (r"llama", "موديل مفتوح المصدر من Meta، سريع على السيرفرات المجانية", "Open-source Meta model, fast on free hosts"),
+    (r"deepseek", "موديل DeepSeek: قوي في الكود والمنطق بسعر رخيص", "DeepSeek: strong at code and logic for a low price"),
+    (r"mistral|mixtral", "موديل أوروبي مفتوح وسريع", "A fast, open European model"),
+    (r"grok", "موديل xAI بيعرف أخبار حديثة وبيرد بشخصية", "xAI model, up to date and with personality"),
+    (r"sonar", "موديل بحث: بيجاوب من الإنترنت مع مصادر", "A search model: answers from the web with sources"),
+    (r"qwen", "موديل Qwen من علي بابا: ممتاز بعدة لغات", "Alibaba's Qwen: strong in many languages"),
+    (r"kimi|moonshot", "موديل Kimi: سياق طويل وكود", "Kimi: long context and code"),
+)
+
+
+def models_state(store):
+    """The saved models block, created and repaired on first use."""
+    m = store.get("models")
+    if not isinstance(m, dict):
+        m = store["models"] = {}
+    if not isinstance(m.get("items"), list):
+        m["items"] = []
+    m["items"] = [it for it in m["items"] if isinstance(it, dict) and it.get("id")]
+    m.setdefault("active", "")
+    m.setdefault("egp", 50.0)
+    m.setdefault("ever_models", [])
+    m.setdefault("ever_providers", [])
+    m.setdefault("removed", {"calls": 0, "tokens": 0, "cost": 0.0, "count": 0})
+    if m["active"] not in {it["id"] for it in m["items"]}:
+        m["active"] = m["items"][0]["id"] if m["items"] else ""
+    return m
+
+
+def new_usage():
+    return {"calls": 0, "ok": 0, "errors": 0, "in": 0, "out": 0, "cost": 0.0, "lat": 0.0, "last": 0, "last_err": "",
+            "tasks": {}, "daily": {}}
+
+
+def active_model(store):
+    m = models_state(store)
+    for it in m["items"]:
+        if it["id"] == m["active"] and it.get("key"):
+            return it
+    for it in m["items"]:
+        if it.get("key"):
+            return it
+    return None
+
+
+def has_ai(store):
+    return active_model(store) is not None
+
+
+def model_note(entry, ar=True):
+    mid = str(entry.get("model", "")).lower()
+    for pat, a, e in MODEL_NOTES:
+        if re.search(pat, mid):
+            return a if ar else e
+    d = str(entry.get("desc") or "").strip()
+    if d:
+        return d[:160]
+    return "موديل لغوي (LLM) بيرد على الأسئلة والمحادثة" if ar else "A language model (LLM) that answers questions and chats"
+
+
+def model_price(entry):
+    """(input, output, source) in USD per 1M tokens; source is user, api, table or unknown."""
+    p = entry.get("price")
+    if isinstance(p, (list, tuple)) and len(p) == 2:
+        try:
+            return float(p[0]), float(p[1]), entry.get("price_src") or "user"
+        except (TypeError, ValueError):
+            pass
+    mid = str(entry.get("model", "")).lower()
+    for pat, (a, b) in PRICE_TABLE:
+        if re.search(pat, mid):
+            return a, b, "table"
+    return 0.0, 0.0, "unknown"
+
+
+def model_cost(entry, tin, tout):
+    a, b, _s = model_price(entry)
+    return (tin * a + tout * b) / 1e6
+
+
+def _hash_key(base, key):
+    import hashlib
+    return hashlib.sha1((base + "|" + key).encode("utf-8")).hexdigest()[:8]
+
+
+def parse_key_input(text):
+    """'KEY' or 'https://host/v1 KEY' (custom / local server) -> (base or '', key)."""
+    t = (text or "").strip().strip("\"'")
+    parts = t.split()
+    if len(parts) >= 2 and parts[0].lower().startswith("http"):
+        return parts[0].rstrip("/"), parts[-1].strip("\"'")
+    if len(parts) >= 2:
+        parts = [p for p in parts if len(p) > 12] or parts
+    return "", (parts[-1] if parts else "").strip("\"'")
+
+
+def _http(method, url, headers=None, body=None, timeout=12):
+    """Returns (status, parsed json or text). Never raises on HTTP errors."""
+    h = {"User-Agent": "PixelPal/29 (desktop pet)", "Accept": "application/json"}
+    h.update(headers or {})
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    if data is not None:
+        h["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=h, method=method)
     try:
-        if prov == "claude":
-            body = {"model": store.get("ai_model") or "claude-haiku-4-5", "max_tokens": 400, "system": system,
-                    "messages": [{"role": "user" if r == "me" else "assistant", "content": t} for r, t in messages]}
-            req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=json.dumps(body).encode(),
-                                         headers={"x-api-key": key, "anthropic-version": "2023-06-01",
-                                                  "content-type": "application/json"})
-            with urllib.request.urlopen(req, timeout=25) as r_:
-                data = json.loads(r_.read().decode())
-            return "".join(b.get("text", "") for b in data.get("content", [])).strip() or None
-        model = store.get("ai_model") or "gemini-2.0-flash"
-        body = {"system_instruction": {"parts": [{"text": system}]},
-                "contents": [{"role": "user" if r == "me" else "model", "parts": [{"text": t}]} for r, t in messages]}
-        req = urllib.request.Request(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key=" + key,
-            data=json.dumps(body).encode(), headers={"content-type": "application/json"})
-        with urllib.request.urlopen(req, timeout=25) as r_:
-            data = json.loads(r_.read().decode())
-        parts = data["candidates"][0]["content"]["parts"]
-        return "".join(p.get("text", "") for p in parts).strip() or None
-    except Exception:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read().decode("utf-8", "replace")
+            status = r.status
+    except urllib.error.HTTPError as e:
+        status = e.code
+        try:
+            raw = e.read().decode("utf-8", "replace")
+        except Exception:
+            raw = ""
+    try:
+        return status, json.loads(raw)
+    except ValueError:
+        return status, raw
+
+
+def _err_text(payload):
+    if isinstance(payload, dict):
+        e = payload.get("error", payload)
+        if isinstance(e, dict):
+            return str(e.get("message") or e.get("status") or e)[:200]
+        return str(e)[:200]
+    return str(payload)[:200]
+
+
+def _auth_headers(kind, key, provider=""):
+    if kind == "anthropic":
+        return {"x-api-key": key, "anthropic-version": "2023-06-01"}
+    if kind == "gemini":
+        return {"x-goog-api-key": key}
+    h = {"Authorization": "Bearer " + key}
+    if provider == "openrouter":
+        h["HTTP-Referer"] = "https://github.com/pikachu8240/PixelPal"
+        h["X-Title"] = "Pixel Pal"
+    return h
+
+
+def list_provider_models(provider, base, key):
+    """Chat models available on this key: (ok, models or error text). Each model: id, name, desc, ctx, price."""
+    name, kind, dbase = PROVIDERS.get(provider, PROVIDERS["custom"])
+    base = (base or dbase).rstrip("/")
+    if provider == "perplexity":
+        st, js = _http("GET", base + "/models", _auth_headers(kind, key, provider), timeout=8)
+        if st in (401, 403):
+            return False, _err_text(js)
+        return True, [{"id": m, "name": m} for m in PERPLEXITY_MODELS]
+    hdr = _auth_headers(kind, key, provider)
+    if kind == "anthropic":
+        st, js = _http("GET", base + "/models?limit=100", hdr)
+        if st != 200:
+            return False, _err_text(js) or f"HTTP {st}"
+        return True, [{"id": m["id"], "name": m.get("display_name") or m["id"]} for m in js.get("data", [])]
+    if kind == "gemini":
+        st, js = _http("GET", base + "/models?pageSize=200", hdr)
+        if st != 200:
+            return False, _err_text(js) or f"HTTP {st}"
+        out = []
+        for m in js.get("models", []):
+            if "generateContent" not in (m.get("supportedGenerationMethods") or []):
+                continue
+            mid = m.get("name", "").split("/", 1)[-1]
+            if NON_CHAT.search(mid):
+                continue
+            out.append({"id": mid, "name": m.get("displayName") or mid, "desc": m.get("description", ""),
+                        "ctx": m.get("inputTokenLimit", 0)})
+        return True, out
+    st, js = _http("GET", base + "/models", hdr)
+    if st != 200:
+        return False, _err_text(js) or f"HTTP {st}"
+    rows = js.get("data", js if isinstance(js, list) else []) if isinstance(js, (dict, list)) else []
+    out = []
+    for m in rows:
+        if not isinstance(m, dict) or not m.get("id"):
+            continue
+        mid = str(m["id"])
+        if NON_CHAT.search(mid):
+            continue
+        item = {"id": mid, "name": m.get("name") or mid, "desc": (m.get("description") or "")[:300],
+                "ctx": m.get("context_length") or m.get("context_window") or 0}
+        pr = m.get("pricing")
+        if isinstance(pr, dict):
+            try:
+                item["price"] = [float(pr["prompt"]) * 1e6, float(pr["completion"]) * 1e6]
+            except (KeyError, TypeError, ValueError):
+                pass
+        out.append(item)
+    return True, out
+
+
+def pick_default_model(provider, models):
+    ids = [m["id"] for m in models]
+    for pat in DEFAULT_PICK.get(provider, ()):
+        hits = [i for i in ids if re.search(pat, i, re.I) and not re.search(r"preview|exp|vision|audio", i, re.I)]
+        if hits:
+            hits.sort(key=lambda i: ("latest" in i, i))
+            return next(m for m in models if m["id"] == hits[-1])
+    return models[0] if models else None
+
+
+def detect_and_list(text):
+    """Finds the provider of an API key and lists its models. Returns
+    {ok, provider, base, key, models, error}. Blocking: run it in a thread."""
+    base, key = parse_key_input(text)
+    if len(key) < 8:
+        return {"ok": False, "error": "short"}
+    if base:
+        host = urllib.parse.urlparse(base).netloc.lower()
+        prov = next((p for p, v in PROVIDERS.items() if v[2] and urllib.parse.urlparse(v[2]).netloc.lower() == host),
+                    "custom")
+        ok, res = list_provider_models(prov, base, key)
+        return ({"ok": True, "provider": prov, "base": base, "key": key, "models": res} if ok and res else
+                {"ok": False, "error": res if not ok else "no_models"})
+    for pre, prov in KEY_PREFIX:
+        if key.startswith(pre):
+            ok, res = list_provider_models(prov, "", key)
+            if ok and res:
+                return {"ok": True, "provider": prov, "base": "", "key": key, "models": res}
+            return {"ok": False, "error": res if not ok else "no_models"}
+    found = {}
+
+    def probe(p):
+        try:
+            ok, res = list_provider_models(p, "", key)
+            if ok and res:
+                found[p] = res
+        except Exception:
+            pass
+    ths = [threading.Thread(target=probe, args=(p,), daemon=True) for p in PROBE_ORDER]
+    for t in ths:
+        t.start()
+    end = time.time() + 14
+    for t in ths:
+        t.join(max(0.1, end - time.time()))
+    for p in PROBE_ORDER:
+        if p in found:
+            return {"ok": True, "provider": p, "base": "", "key": key, "models": found[p]}
+    return {"ok": False, "error": "unknown"}
+
+
+def make_model_entry(det, model):
+    """A saved entry for one model of a detected key."""
+    prov = det["provider"]
+    name, kind, dbase = PROVIDERS.get(prov, PROVIDERS["custom"])
+    base = (det.get("base") or dbase).rstrip("/")
+    kid = _hash_key(base, det["key"])
+    it = {"id": f"{kid}-{model['id']}", "kid": kid, "provider": prov, "kind": kind, "base": base, "key": det["key"],
+          "model": model["id"], "name": model.get("name") or model["id"], "desc": model.get("desc", ""),
+          "ctx": model.get("ctx", 0), "price": None, "price_src": "", "added": time.time(), "usage": new_usage()}
+    if model.get("price"):
+        it["price"], it["price_src"] = list(model["price"]), "api"
+    return it
+
+
+def add_model_entry(store, entry, make_active=True):
+    """Adds (or finds) the entry; keeps the counts of every model and provider ever used. Returns (entry, is_new)."""
+    with MODELS_LOCK:
+        m = models_state(store)
+        for it in m["items"]:
+            if it["id"] == entry["id"]:
+                if make_active:
+                    m["active"] = it["id"]
+                it["key"] = entry["key"]
+                return it, False
+        m["items"].append(entry)
+        if entry["id"] not in m["ever_models"]:
+            m["ever_models"].append(entry["id"])
+        if entry["provider"] not in m["ever_providers"]:
+            m["ever_providers"].append(entry["provider"])
+        if make_active or not m["active"]:
+            m["active"] = entry["id"]
+        MODELS_DIRTY[0] = True
+        return entry, True
+
+
+def remove_model_entry(store, mid):
+    with MODELS_LOCK:
+        m = models_state(store)
+        gone = [it for it in m["items"] if it["id"] == mid]
+        if not gone:
+            return
+        u = gone[0].get("usage") or {}
+        r = m["removed"]
+        r["calls"] += int(u.get("calls", 0))
+        r["tokens"] += int(u.get("in", 0)) + int(u.get("out", 0))
+        r["cost"] += float(u.get("cost", 0.0))
+        r["count"] += 1
+        m["items"] = [it for it in m["items"] if it["id"] != mid]
+        models_state(store)
+        MODELS_DIRTY[0] = True
+
+
+def migrate_models(store):
+    """Moves the old single AI key (v28 and earlier) into the new models list."""
+    m = models_state(store)
+    key = str(store.get("ai_key") or "").strip()
+    if not key or m["items"] or m.get("migrated"):
+        return
+    m["migrated"] = True
+    prov = "anthropic" if store.get("ai_provider") == "claude" else "gemini"
+    name, kind, base = PROVIDERS[prov]
+    model = store.get("ai_model") or ("claude-haiku-4-5" if prov == "anthropic" else "gemini-2.0-flash")
+    det = {"provider": prov, "base": "", "key": key}
+    add_model_entry(store, make_model_entry(det, {"id": model, "name": model}))
+
+
+def record_usage(store, entry, task, tin, tout, secs, ok=True, err=""):
+    with MODELS_LOCK:
+        u = entry.setdefault("usage", new_usage())
+        u["calls"] += 1
+        u["last"] = time.time()
+        if ok:
+            u["ok"] += 1
+            cost = model_cost(entry, tin, tout)
+            u["in"] += tin
+            u["out"] += tout
+            u["cost"] += cost
+            u["lat"] += secs
+            t = u["tasks"].setdefault(task, {"calls": 0, "in": 0, "out": 0, "cost": 0.0})
+            t["calls"] += 1
+            t["in"] += tin
+            t["out"] += tout
+            t["cost"] += cost
+            day = time.strftime("%Y-%m-%d")
+            d = u["daily"].setdefault(day, [0, 0, 0, 0.0])
+            d[0] += 1
+            d[1] += tin
+            d[2] += tout
+            d[3] += cost
+            for old in sorted(u["daily"])[:-30]:
+                u["daily"].pop(old, None)
+        else:
+            u["errors"] += 1
+            u["last_err"] = str(err)[:200]
+        MODELS_DIRTY[0] = True
+
+
+def _est_tokens(text):
+    return max(1, int(len(str(text)) / 3.6))
+
+
+def call_model(entry, messages, system, max_tokens=400, image=None, timeout=25):
+    """One request to a model. messages: [(role, text)], role 'me' or anything else. image: (mime, base64).
+    Returns (text, tokens_in, tokens_out); raises RuntimeError with the server's message."""
+    kind, key, base, model = entry["kind"], entry["key"], entry["base"], entry["model"]
+    hdr = _auth_headers(kind, key, entry.get("provider", ""))
+    reasoning = bool(re.search(r"(^|/)o\d|gpt-5|reason|thinking|r1\b|2\.5-(pro|flash)", model, re.I))
+    limit = max(max_tokens, 2500) if reasoning else max_tokens
+    last_text = messages[-1][1] if messages else ""
+    if kind == "anthropic":
+        msgs = [{"role": "user" if r == "me" else "assistant", "content": t} for r, t in messages]
+        if image and msgs:
+            msgs[-1]["content"] = [{"type": "image", "source": {"type": "base64", "media_type": image[0],
+                                                                  "data": image[1]}},
+                                   {"type": "text", "text": last_text}]
+        body = {"model": model, "max_tokens": limit, "messages": msgs}
+        if system:
+            body["system"] = system
+        st, js = _http("POST", base + "/messages", hdr, body, timeout)
+        if st != 200:
+            raise RuntimeError(_err_text(js) or f"HTTP {st}")
+        text = "".join(b.get("text", "") for b in js.get("content", []) if isinstance(b, dict)).strip()
+        use = js.get("usage", {})
+        return text, int(use.get("input_tokens", 0)) or _est_tokens(system + last_text), \
+            int(use.get("output_tokens", 0)) or _est_tokens(text)
+    if kind == "gemini":
+        contents = [{"role": "user" if r == "me" else "model", "parts": [{"text": t}]} for r, t in messages]
+        if image and contents:
+            contents[-1]["parts"].insert(0, {"inline_data": {"mime_type": image[0], "data": image[1]}})
+        body = {"contents": contents}
+        if system:
+            body["system_instruction"] = {"parts": [{"text": system}]}
+        st, js = _http("POST", f"{base}/models/{model}:generateContent", hdr, body, timeout)
+        if st != 200:
+            raise RuntimeError(_err_text(js) or f"HTTP {st}")
+        cands = js.get("candidates") or []
+        parts = (cands[0].get("content", {}).get("parts", []) if cands else [])
+        text = "".join(p.get("text", "") for p in parts).strip()
+        use = js.get("usageMetadata", {})
+        return text, int(use.get("promptTokenCount", 0)) or _est_tokens(system + last_text), \
+            int(use.get("candidatesTokenCount", 0) or 0) + int(use.get("thoughtsTokenCount", 0) or 0) or _est_tokens(text)
+    msgs = [{"role": "system", "content": system}] if system else []
+    msgs += [{"role": "user" if r == "me" else "assistant", "content": t} for r, t in messages]
+    if image and msgs:
+        msgs[-1] = {"role": "user", "content": [{"type": "text", "text": last_text},
+                                                {"type": "image_url",
+                                                 "image_url": {"url": f"data:{image[0]};base64,{image[1]}"}}]}
+    param = "max_completion_tokens" if "api.openai.com" in base else "max_tokens"
+    for attempt in (0, 1):
+        body = {"model": model, "messages": msgs, param: limit}
+        st, js = _http("POST", base + "/chat/completions", hdr, body, timeout)
+        if st == 400 and attempt == 0 and ("max_tokens" in _err_text(js) or "max_completion_tokens" in _err_text(js)):
+            param = "max_tokens" if param == "max_completion_tokens" else "max_completion_tokens"
+            continue
+        break
+    if st != 200:
+        raise RuntimeError(_err_text(js) or f"HTTP {st}")
+    ch = (js.get("choices") or [{}])[0].get("message", {})
+    c = ch.get("content", "")
+    if isinstance(c, list):
+        c = "".join(p.get("text", "") for p in c if isinstance(p, dict))
+    text = str(c or "").strip()
+    use = js.get("usage", {})
+    return text, int(use.get("prompt_tokens", 0)) or _est_tokens(system + last_text), \
+        int(use.get("completion_tokens", 0)) or _est_tokens(text)
+
+
+def llm_call(store, messages, system="", max_tokens=400, image_path=None, task="chat", timeout=25, entry=None):
+    """Asks the active model (or the given entry), records tokens, time and cost, and returns the reply text.
+    None when there is no model or the request failed."""
+    entry = entry or active_model(store)
+    if entry is None:
+        return None
+    image = None
+    if image_path:
+        import base64
+        ext = os.path.splitext(image_path)[1].lower().strip(".")
+        mime = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}.get(ext,
+                                                                                                        "image/png")
+        with open(image_path, "rb") as fh:
+            image = (mime, base64.b64encode(fh.read()).decode())
+    t0 = time.time()
+    try:
+        text, tin, tout = call_model(entry, messages, system, max_tokens, image, timeout)
+        record_usage(store, entry, task, tin, tout, time.time() - t0, True)
+        return text or None
+    except Exception as e:
+        record_usage(store, entry, task, 0, 0, time.time() - t0, False, str(e))
         log_error()
         return None
 
 
-def ai_image(store, path, prompt):
-    """Sends an image to the AI (for maths in a photo). None when there is no key or it fails."""
-    key = (store.get("ai_key") or "").strip()
-    if not key:
-        return None
-    import base64
-    ext = os.path.splitext(path)[1].lower().strip(".")
-    mime = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}.get(ext, "image/png")
-    data64 = base64.b64encode(open(path, "rb").read()).decode()
-    try:
-        if store.get("ai_provider", "gemini") == "claude":
-            body = {"model": store.get("ai_model") or "claude-haiku-4-5", "max_tokens": 700,
-                    "messages": [{"role": "user", "content": [
-                        {"type": "image", "source": {"type": "base64", "media_type": mime, "data": data64}},
-                        {"type": "text", "text": prompt}]}]}
-            req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=json.dumps(body).encode(),
-                                         headers={"x-api-key": key, "anthropic-version": "2023-06-01",
-                                                  "content-type": "application/json"})
-            with urllib.request.urlopen(req, timeout=40) as r_:
-                d = json.loads(r_.read().decode())
-            return "".join(b.get("text", "") for b in d.get("content", [])).strip()
-        model = store.get("ai_model") or "gemini-2.0-flash"
-        body = {"contents": [{"parts": [{"inline_data": {"mime_type": mime, "data": data64}}, {"text": prompt}]}]}
-        req = urllib.request.Request(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key=" + key,
-            data=json.dumps(body).encode(), headers={"content-type": "application/json"})
-        with urllib.request.urlopen(req, timeout=40) as r_:
-            d = json.loads(r_.read().decode())
-        return "".join(p.get("text", "") for p in d["candidates"][0]["content"]["parts"]).strip()
-    except Exception:
-        log_error()
-        return None
+def ai_reply(store, messages, system, task="chat"):
+    """The active model's reply for a conversation (messages: [(role, text)]); None on failure or no model."""
+    return llm_call(store, messages, system, 400, None, task, 25)
+
+
+def ai_image(store, path, prompt, task="image"):
+    """Sends an image to the active model (maths in a photo, avatar from a photo). None on failure."""
+    return llm_call(store, [("me", prompt)], "", 700, path, task, 40)
 
 
 def computer_uptime():
@@ -6871,13 +8198,13 @@ def has_any(msg, words):
 def topic_script(store, topic, lang, a_name, b_name):
     """A short conversation about a topic: from the AI when there is a key, else built from Wikipedia."""
     ar = lang == "ar"
-    if store.get("ai_key"):
+    if has_ai(store):
         sysmsg = ("اكتب حوار قصير (8 سطور) باللهجة المصرية بين كاركترين لطاف اسمهم {a} و{b} بيتكلموا عن موضوع، "
                   "فيه معلومات حقيقية ومفيدة وهزار خفيف. كل سطر جملة واحدة قصيرة، من غير أسماء ولا ترقيم، والسطور "
                   "بالتبادل.").format(a=a_name, b=b_name) if ar else \
             (f"Write a short dialogue (8 lines) between two cute characters, {a_name} and {b_name}, about a topic, with "
              f"real useful facts and light jokes. One short sentence per line, no names, no numbering, alternating.")
-        r_ = ai_reply(store, [("me", topic)], sysmsg)
+        r_ = ai_reply(store, [("me", topic)], sysmsg, task="script")
         if r_:
             lines = [re.sub(r"^[\-\d\.\)\s•*:]+", "", ln).strip() for ln in r_.splitlines()]
             lines = [re.sub(r"^[^:：]{1,15}[:：]\s*", "", ln) for ln in lines if ln]
@@ -6920,7 +8247,7 @@ def avatar_from_ai(store, path):
               ", hair_color, skin, eyes, top, bottom, shoes, hijab_color, accessory_color (all as #rrggbb hex colours "
               "sampled from the photo). Pick the closest options.")
     try:
-        txt = ai_image(store, path, prompt)
+        txt = ai_image(store, path, prompt, task="avatar")
         if not txt:
             return None, []
         m = re.search(r"\{.*\}", txt, re.S)
@@ -8065,7 +9392,7 @@ class Brain:
 
         def later():
             app = self.app
-            if app.store.get("ai_key"):
+            if has_ai(app.store):
                 r_ = ai_reply(app.store, [("me", text)], app.persona(pet, lang))
                 if r_:
                     return r_
@@ -8518,7 +9845,7 @@ class PetWindow:
         if len(paths) == 1 and file_kind(paths[0]) == "pdf":
             self.app.start_study(self, paths[0])
             return
-        if len(paths) == 1 and file_kind(paths[0]) == "image" and store.get("ai_key"):
+        if len(paths) == 1 and file_kind(paths[0]) == "image" and has_ai(store):
             self.app.solve_image(self, paths[0])
             return
         if len(paths) > 1:
@@ -8781,7 +10108,7 @@ class PetWindow:
                 run_later(out["later"])
             return
         raw, score = chat_reply_scored(store["chat"], text, sl)
-        if store.get("ai_key") and score < 0.8:             # the AI answers what the built-in bank doesn't know
+        if has_ai(store) and score < 0.8:             # the AI answers what the built-in bank doesn't know
             self.win.after(200, lambda: self.say("💭 ...", 6))
             hist = [(w, t) for w, t in self.chat_log[-10:] if w in ("me", "pet")]
             run_later(lambda: ai_reply(store, hist, app.persona(self, sl)) or render_reply(
@@ -9093,6 +10420,7 @@ class PetWindow:
               and self.action is None and not game)
         notes = hp or (pose == "dance" and app.music_on)
         frame = frame_for(pose, self.t * (2 if pose == "sit" and app.typing_fast else 1), speed)
+        app.birthday_step(self, now)
         self.draw(now, pose, frame, app.face_for(self, mood, now), direction, hp, notes)
 
     def follow_step(self, now):
@@ -9131,6 +10459,27 @@ class PetWindow:
         return "stand" if arrived else "walk"
 
     # ----- drawing -----
+    def horn_ext(self, now, pose):
+        """0 when resting; 0..1 pulses while the character toots its party horn (birthday only)."""
+        if pose not in ("stand", "walk", "wave", "dance", "jump", "sit", "chill") or not self.app.birthday_today():
+            self._horn_idx = -1
+            return 0.0
+        off = (sum(map(ord, str(getattr(self, "name", "")))) % 5) * 1.3
+        tt = (self.t + off) % 7.0
+        if tt >= 2.4:
+            self._horn_idx = -1
+            return 0.0
+        x = tt / 2.4 * 3
+        idx = int(x)
+        if idx != getattr(self, "_horn_idx", -1):
+            self._horn_idx = idx
+            play_sound(self.app.store, "toot")
+            if idx == 0:
+                cols = [PAL[k] for k in ("mauve", "pink", "peach", "yellow", "green", "sky", "red")]
+                self.confetti = (now, [(random.uniform(-1.3, 1.3), random.uniform(-2.8, -1.2), random.choice(cols),
+                                        random.uniform(0, 6)) for _ in range(22)])
+        return math.sin(math.pi * (x - idx)) ** 0.7
+
     def draw(self, now, pose, frame, face, direction, headphones, notes):
         c = self.canvas
         cfg = self.cfg
@@ -9140,6 +10489,7 @@ class PetWindow:
                     or app.timers or now < getattr(self, "ring_until", 0) or getattr(app, "chicken", None)
                     or (app.night_on and pose == "walk")
                     or pose in ("chute", "sleep", "held") or app.game or app.bugs or app.focus_end
+                    or app.birthday_today()
                     or getattr(self, "props_anim", False))
         bub = None
         if self.reminder or self.question or now < self.bubble_until:
@@ -9156,8 +10506,10 @@ class PetWindow:
         self._last_sig = sig
         c.delete("all")
         talking = now < self.bubble_until and pose != "sleep"
+        horn = self.horn_ext(now, pose)
         img = app.sprites.get(app.dress(cfg), pose, frame, face, direction, now < self.blink_until,
-                              talking and int(self.t * 8) % 2 == 0, self.scale, TRANSPARENT, headphones)
+                              (talking and int(self.t * 8) % 2 == 0) or horn > 0.15, self.scale, TRANSPARENT,
+                              headphones)
         cx = self.win_w // 2 + (int(math.sin(self.t * 16) * 3) if now < self.dizzy_until else 0)
         u = self.scale
         outdoor = pose in ("walk", "stand", "wave", "dance", "catch") and not self.perch
@@ -9198,6 +10550,9 @@ class PetWindow:
         icon = app.status_icon(self, pose, now)
         if icon:
             draw_badge_icon(c, cx + img.width() / 2 - u, self.sprite_top + 3 * u, icon, u)
+        if app.birthday_today() and pose in ("stand", "walk", "wave", "dance", "jump", "sit", "chill"):
+            sd = direction if direction else 1
+            draw_party_horn(c, cx + (2.5 * u * direction), self.sprite_top + 17 * u, u, horn, sd, self.t)
         if self.confetti:
             t0, bits = self.confetti
             if now - t0 > 2.6:
@@ -9554,7 +10909,7 @@ def apply_store_look(store):
 apply_theme("light")
 SIDE_RAIL, SIDE_OPEN = 84, 236
 PAGE_TINT = {"home": "mauve", "chars": "pink", "moods": "peach", "chat": "blue", "rem": "yellow", "day": "teal", "cal": "sapphire",
-             "addons": "green", "games": "red", "settings": "overlay2"}
+             "addons": "green", "games": "red", "models": "lavender", "settings": "overlay2"}
 AR_DAYS = ("الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت", "الحد")
 AR_MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر",
              "نوفمبر", "ديسمبر")
@@ -9601,6 +10956,10 @@ def icon_map(field, values):
         vv = str(v).lower()
         if field == "trigger":
             out[v] = TRIG_ICON.get(v, "⚡")
+            continue
+        if field in ("hair_style", "facial_hair", "top_style", "bottom_style", "accessory", "neck",
+                     "face_mark", "shoe_style", "back") and v in NEW_ICONS:
+            out[v] = NEW_ICONS[v]
             continue
         for word, ic in ICON_WORDS:
             if word in vv:
@@ -10777,9 +12136,62 @@ class XOGame:
 # ---------------------------------------------------------------------------
 # The studio window
 # ---------------------------------------------------------------------------
+FEMALE_ONLY_TOPS = ("dress", "abaya")
+FEMALE_ONLY_BOTTOMS = ("skirt", "long_skirt", "pleated")
+
+
+def allowed_hair(female):
+    return [h for h in HAIR_STYLES if (h not in MALE_HAIR if female else (h not in HIJABS and h not in FEMALE_HAIR))]
+
+
+def allowed_tops(female):
+    return list(TOP_STYLES) if female else [t for t in TOP_STYLES if t not in FEMALE_ONLY_TOPS]
+
+
+def allowed_bottoms(female):
+    return list(BOTTOM_STYLES) if female else [b for b in BOTTOM_STYLES if b not in FEMALE_ONLY_BOTTOMS]
+
+
+NEW_ICONS = {
+    "afro": "🧑‍🦱", "mohawk": "🦔", "pigtails": "🎀", "braid": "🪢", "bob": "💇‍♀️", "side_part": "💇‍♂️", "messy": "🌪",
+    "slick": "💼", "undercut": "✂", "bald": "🥚", "twin_buns": "🐼", "wavy": "🌊",
+    "goatee": "🐐", "handlebar": "🥸", "long_beard": "🧙", "sideburns": "🎸", "chinstrap": "〰",
+    "freckles": "🌟", "mole": "⚫", "scar": "⚡", "rosy": "🌸", "bandaid": "🩹",
+    "sneakers": "👟", "boots": "🥾", "sandals": "🩴", "formal": "👞",
+    "backpack": "🎒", "cape": "🦸", "wings": "🪽",
+    "party_hat": "🎉", "top_hat": "🎩", "cowboy": "🤠", "beret": "🎨", "santa_hat": "🎅", "headband": "🏃",
+    "flower": "🌺", "bandana": "🏴‍☠️", "taqiyah": "🕌", "wizard_hat": "🧙", "round_glasses": "👓", "monocle": "🧐",
+    "mask": "😷", "eyepatch": "🏴‍☠️", "cat_ears": "🐱", "bunny_ears": "🐰", "halo": "😇", "sailor": "⚓",
+    "police_cap": "👮", "pilot_cap": "✈", "nurse_cap": "👩‍⚕️", "grad_cap": "🎓", "fire_helmet": "🚒",
+    "capri": "🩳", "cargo": "🎒", "trackpants": "🏃", "ripped": "🧵", "pleated": "💃",
+    "gown": "👗", "wizard": "🧙", "kimono": "🎎", "striped": "🦓", "turtleneck": "🧶", "cardigan": "🧥", "denim": "👖",
+    "leather": "🏍", "puffer": "🧊", "hawaiian": "🌴", "blazer": "💼", "karate": "🥋", "space": "🚀", "raincoat": "☔",
+    "referee": "🟨", "superhero": "🦸", "tank": "💪", "tracksuit": "🏃", "scrubs": "🩺", "overalls": "🔧", "apron": "🍳",
+    "pearls": "🦪", "pendant": "📿", "lei": "🌺", "star_badge": "⭐", "dog_tags": "🎖", "muffler": "🧣", "bell": "🔔",
+    "bowtie": "🎀", "tie": "👔",
+}
+
+
+def undoable(fn):
+    """Take an undo snapshot before the method changes any character."""
+    def wrapper(self, *a, **k):
+        try:
+            self.push_undo()
+        except Exception:
+            pass
+        return fn(self, *a, **k)
+    wrapper.__name__ = fn.__name__
+    wrapper.__doc__ = fn.__doc__
+    return wrapper
+
+
+BDAY_HAT_COLORS = ("#e84393", "#3a7bd5", "#f7d02c", "#2ecc71", "#9b59b6", "#ff7f50")
+
+
 class App:
     def __init__(self):
         self.store = load_store()
+        migrate_models(self.store)
         set_lang(self.store.get("lang", "ar"))
         self.manual = None
         self.music_on = False
@@ -10876,6 +12288,10 @@ class App:
         self.apply_ui_scale()
         self.setup_style()
         self.root.bind_all("<MouseWheel>", self.on_wheel)
+        for seq in ("<Control-z>", "<Control-Z>", "<Command-z>"):
+            self.root.bind_all(seq, self._key_undo)
+        for seq in ("<Control-y>", "<Control-Y>", "<Command-Shift-z>", "<Control-Shift-Z>"):
+            self.root.bind_all(seq, self._key_redo)
         self.build_ui()
         self.root.protocol("WM_DELETE_WINDOW", self.quit_app)
         self.root.after(500, self.slow_tick)
@@ -11115,7 +12531,8 @@ class App:
     # ----- app-wide -----
     def save(self, quiet=False):
         try:
-            save_store(self.store)
+            with MODELS_LOCK:
+                save_store(self.store)
             if not quiet:
                 self.toast(T("saved"))
         except OSError as e:
@@ -11478,6 +12895,7 @@ class App:
                     self.save(quiet=True)
                     self.refresh_reminders()
 
+    @undoable
     def wear_outfit(self, name, outfit):
         cfg = self.store["characters"].get(name)
         look = (cfg or {}).get("outfits", {}).get(outfit)
@@ -11597,6 +13015,44 @@ class App:
         w = self.weather
         return bool(self.addon("weather") and w and w.get("rain") and time.time() - w["at"] < 2 * 3600)
 
+    def birthday_today(self):
+        if self.demo_on("birthday"):
+            return True
+        st = self.store
+        if not st.get("birthday_on", True):
+            return False
+        d, m = int(st.get("birth_day", 0) or 0), int(st.get("birth_month", 0) or 0)
+        if not (1 <= d <= 31 and 1 <= m <= 12):
+            return False
+        lt = time.localtime()
+        if (m, d) == (2, 29) and not (lt.tm_year % 4 == 0 and (lt.tm_year % 100 or lt.tm_year % 400 == 0)):
+            d = 28
+        return (lt.tm_mon, lt.tm_mday) == (m, d)
+
+    def birthday_step(self, pet, now):
+        """Once a day (or on the test button) the characters congratulate you with confetti and a song."""
+        if not self.birthday_today():
+            return
+        if self.demo_on("birthday"):
+            key = "demo%d" % int(self.demo.get("birthday", 0))
+        else:
+            lt = time.localtime()
+            key = "%d-%02d-%02d" % (lt.tm_year, lt.tm_mon, lt.tm_mday)
+        seen = pet.__dict__.setdefault("_bday_seen", None)
+        if seen == key:
+            return
+        pet._bday_seen = key
+        who = str(self.store.get("user_name") or "").strip()
+        ar = speech(self.store) == "ar"
+        if ar:
+            lines = ([f"كل سنة وانت طيب يا {who}! 🎂🎉", f"عيد ميلاد سعيد يا {who}! 🥳"] if who else
+                     ["كل سنة وانت طيب! 🎂🎉", "عيد ميلاد سعيد! 🥳"])
+        else:
+            lines = ([f"Happy birthday, {who}! 🎂🎉", f"Many happy returns, {who}! 🥳"] if who else
+                     ["Happy birthday! 🎂🎉", "Many happy returns! 🥳"])
+        pet.celebrate(random.choice(lines))
+        play_sound(self.store, "party")
+
     def dress(self, cfg):
         """The clothes a character wears right now: pajamas at night, jacket and scarf when it's cold."""
         over = None
@@ -11611,6 +13067,9 @@ class App:
             over = {"scarf": "#d20f39"}
             if cfg.get("top_style") in ("hoodie", "shirt"):
                 over["top_style"] = "jacket"
+        if self.birthday_today():
+            over = dict(over or {})
+            over.update(accessory="party_hat", accessory_color=BDAY_HAT_COLORS[sum(map(ord, str(cfg.get("hair_color", "")))) % len(BDAY_HAT_COLORS)])
         if not over:
             return cfg
         d = dict(cfg)
@@ -12484,6 +13943,14 @@ class App:
     def slow_tick(self):
         """Checks music and the active window every few seconds (cheap calls)."""
         now = time.time()
+        if MODELS_DIRTY[0]:                                     # a model was used: keep its numbers saved
+            MODELS_DIRTY[0] = False
+            self.save(quiet=True)
+            try:
+                if self.page == "models" and self.root.focus_get() is not getattr(self, "mdl_entry", None):
+                    self.models_rebuild()
+            except Exception:
+                pass
         try:
             self.window_title = foreground_title()
             fg = foreground_hwnd()
@@ -13718,6 +15185,7 @@ class App:
                  ("cal", "📅", "nav_cal", "sub_cal"),
                  ("addons", "✚", "nav_addons", "sub_addons"),
                  ("games", "🎮", "nav_games", "sub_games"),
+                 ("models", "🧠", "nav_models", "sub_models"),
                  ("look", "✦", "nav_look", "sub_look"), ("settings", "⚙", "nav_settings", "sub_settings"))
         self.page_icons = {k: i for k, i, _t, _s in pages}
         self.nav_pages = pages
@@ -13767,6 +15235,7 @@ class App:
                              ("rem", self.build_rem_page), ("day", self.build_day_page), ("cal", self.build_cal_page),
                              ("addons", self.build_addons_page),
                              ("games", self.build_games_page),
+                             ("models", self.build_models_page),
                              ("look", self.build_look_page), ("settings", self.build_settings_page)):
             frame = ttk.Frame(holder)
             builder(frame)
@@ -13998,6 +15467,414 @@ class App:
         self.side.config(width=SIDE_OPEN if opening else SIDE_RAIL)
         self.build_sidebar()
 
+    # ---------- models page (API keys, models, tokens and money) ----------
+    def build_models_page(self, f):
+        self.mdl_view = ""
+        self.mdl_busy = False
+        self.mdl_catalog = {}
+        self.mdl_text = ""
+        sf = ScrollFrame(f, bg=BG)
+        sf.pack(fill="both", expand=True)
+        self.mdl_sf = sf
+        self.models_rebuild()
+
+    @staticmethod
+    def fmt_num(n):
+        n = float(n or 0)
+        if n >= 1e6:
+            return f"{n / 1e6:.2f}M"
+        if n >= 1e3:
+            return f"{n / 1e3:.1f}K"
+        return str(int(n))
+
+    def fmt_money(self, usd):
+        egp = float(models_state(self.store).get("egp", 50) or 0)
+        d = f"${usd:.4f}" if usd < 1 else f"${usd:,.2f}"
+        e = usd * egp
+        return f"{d}  ≈ {e:,.2f} " + ("ج.م" if self.rtl else "EGP")
+
+    def models_totals(self):
+        m = models_state(self.store)
+        calls = tok = 0
+        cost = 0.0
+        for it in m["items"]:
+            u = it.get("usage") or {}
+            calls += int(u.get("calls", 0))
+            tok += int(u.get("in", 0)) + int(u.get("out", 0))
+            cost += float(u.get("cost", 0.0))
+        r = m["removed"]
+        return calls + int(r["calls"]), tok + int(r["tokens"]), cost + float(r["cost"])
+
+    def models_rebuild(self):
+        if not getattr(self, "mdl_sf", None) or not self.mdl_sf.winfo_exists():
+            return
+        inner = self.mdl_sf.inner
+        for w in inner.winfo_children():
+            w.destroy()
+        m = models_state(self.store)
+        items = m["items"]
+        ids = {it["id"] for it in items}
+        if self.mdl_view not in ids:
+            self.mdl_view = m["active"]
+        pad = ttk.Frame(inner)
+        pad.pack(fill="both", expand=True, padx=2)
+
+        # 1. the key box
+        add, body = self.card(pad, T("mdl_add_title"), T("mdl_add_hint"), wrap=760)
+        add.pack(fill="x", pady=(0, 12))
+        row = ttk.Frame(body, style="Card.TFrame")
+        row.pack(fill="x", pady=(6, 0))
+        ttk.Button(row, text=T("mdl_add_btn"), style="Accent.TButton", command=self.models_add).pack(side=self.O)
+        self.mdl_entry = ttk.Entry(row, justify="left", show="•")
+        self.mdl_entry.insert(0, self.mdl_text)
+        self.mdl_entry.pack(side=self.S, fill="x", expand=True, padx=(0, 8) if not self.rtl else (8, 0))
+        self.mdl_entry.bind("<Return>", lambda e: self.models_add())
+        self.mdl_entry.bind("<KeyRelease>", lambda e: setattr(self, "mdl_text", self.mdl_entry.get()))
+        shown = tk.BooleanVar(value=False)
+        ttk.Checkbutton(row, text="👁", variable=shown, style="Card.TCheckbutton",
+                        command=lambda: self.mdl_entry.config(show="" if shown.get() else "•")).pack(
+            side=self.S, padx=4)
+        self.mdl_msg_lbl = ttk.Label(body, text="", style="Muted.TLabel", wraplength=720, justify=self.J)
+        self.mdl_msg_lbl.pack(anchor=self.E, pady=(6, 0))
+
+        # 2. totals
+        calls, tok, cost = self.models_totals()
+        grid = ttk.Frame(pad)
+        grid.pack(fill="x", pady=(0, 12))
+        tiles = (("🧠", "mdl_t_models", str(len(items)), pal("mauve")),
+                 ("🏢", "mdl_t_llms", str(len({it["provider"] for it in items})), pal("blue")),
+                 ("🧪", "mdl_t_ever", f'{len(m["ever_models"])} · {len(m["ever_providers"])}', pal("pink")),
+                 ("📨", "mdl_t_calls", self.fmt_num(calls), pal("teal")),
+                 ("🔤", "mdl_t_tokens", self.fmt_num(tok), pal("peach")),
+                 ("💰", "mdl_t_cost", f"${cost:,.3f}", pal("green")))
+        for i, (ic, key, val, col) in enumerate(tiles):
+            t = StatTile(grid, ic, T(key), col, self.rtl)
+            t.set(val)
+            t.grid(row=i // 3, column=(2 - i % 3) if self.rtl else i % 3, sticky="ew", padx=5, pady=4)
+        for c_ in range(3):
+            grid.columnconfigure(c_, weight=1, uniform="mdl")
+
+        if not items:
+            emp, eb = self.card(pad)
+            emp.pack(fill="x")
+            ttk.Label(eb, text="🧠", style="CardTitle.TLabel", font=(EMOJI_FONT, 30)).pack()
+            ttk.Label(eb, text=T("mdl_empty"), style="Muted.TLabel", wraplength=560, justify="center").pack(pady=6)
+            return
+
+        body_row = ttk.Frame(pad)
+        body_row.pack(fill="both", expand=True)
+        # 3. list of the models
+        lst, lb = self.card(body_row, T("mdl_all"))
+        lst.config(width=330)
+        lst.pack(side=self.S, fill="y", anchor="n", padx=(0, 12) if not self.rtl else (12, 0))
+        for it in items:
+            self.models_row(lb, it, it["id"] == m["active"], it["id"] == self.mdl_view)
+        # 4. details of the viewed one
+        det, db = self.card(body_row)
+        det.pack(side=self.S, fill="both", expand=True, anchor="n")
+        cur = next(it for it in items if it["id"] == self.mdl_view)
+        self.models_detail(db, cur, cur["id"] == m["active"])
+
+    def models_row(self, parent, it, active, viewed):
+        bg = _hexmix(CARD, ACCENT, 0.16) if viewed else CARD
+        r = tk.Frame(parent, bg=bg, padx=8, pady=6, cursor="hand2")
+        r.pack(fill="x", pady=2)
+        u = it.get("usage") or {}
+        name = it.get("name") or it["model"]
+        top = tk.Label(r, text=("● " if active else "") + name, bg=bg, fg=GOOD if active else TEXT,
+                       font=("Segoe UI Semibold", 10), anchor="e" if self.rtl else "w", wraplength=290,
+                       justify="right" if self.rtl else "left")
+        top.pack(fill="x")
+        sub = (f'{PROVIDERS.get(it["provider"], ("?",))[0]} · {int(u.get("calls", 0))} · '
+               f'{self.fmt_num(int(u.get("in", 0)) + int(u.get("out", 0)))} · ${float(u.get("cost", 0)):.3f}')
+        s_ = tk.Label(r, text=sub, bg=bg, fg=MUTED, font=SMALL_FONT, anchor="e" if self.rtl else "w")
+        s_.pack(fill="x")
+        for w in (r, top, s_):
+            w.bind("<Button-1>", lambda e, i=it["id"]: self.models_view(i))
+
+    def models_view(self, mid):
+        self.mdl_view = mid
+        self.models_rebuild()
+
+    def models_detail(self, body, it, active):
+        u = it.get("usage") or new_usage()
+        ar = self.rtl
+        head = ttk.Frame(body, style="Card.TFrame")
+        head.pack(fill="x")
+        ttk.Label(head, text=T("mdl_active") if active else T("mdl_viewing"), style="Muted.TLabel").pack(anchor=self.E)
+        ttk.Label(body, text=it.get("name") or it["model"], style="CardTitle.TLabel", wraplength=520,
+                  justify=self.J).pack(anchor=self.E)
+        ttk.Label(body, text=f'{PROVIDERS.get(it["provider"], ("?",))[0]}  ·  {it["model"]}', style="Muted.TLabel",
+                  wraplength=520, justify=self.J).pack(anchor=self.E)
+        ttk.Label(body, text=T("mdl_does"), style="CardBold.TLabel").pack(anchor=self.E, pady=(10, 0))
+        ttk.Label(body, text=model_note(it, ar), style="Card.TLabel", wraplength=520, justify=self.J).pack(anchor=self.E)
+        calls = int(u.get("calls", 0))
+        ok = int(u.get("ok", 0))
+        pin, pout, src = model_price(it)
+        if src == "unknown":
+            price = T("mdl_price_unknown")
+        else:
+            price = f"${pin:g} / ${pout:g}" + ("  " + T("mdl_price_est") if src == "table" else "")
+        last = time.strftime("%Y-%m-%d %H:%M", time.localtime(u["last"])) if u.get("last") else T("mdl_never")
+        rows = [("mdl_provider", PROVIDERS.get(it["provider"], ("?",))[0]),
+                ("mdl_calls", f"{calls}"),
+                ("mdl_success", f"{(100 * ok / calls):.0f}%" if calls else "—"),
+                ("mdl_tok_in", f'{int(u.get("in", 0)):,}'), ("mdl_tok_out", f'{int(u.get("out", 0)):,}'),
+                ("mdl_latency", f'{u["lat"] / ok:.1f}s' if ok else "—"),
+                ("mdl_cost", self.fmt_money(float(u.get("cost", 0.0)))),
+                ("mdl_price", price), ("mdl_last", last)]
+        if u.get("ctx") or it.get("ctx"):
+            rows.append(("mdl_ctx", self.fmt_num(it.get("ctx", 0))))
+        if u.get("last_err"):
+            rows.append(("mdl_last_err", u["last_err"]))
+        g = ttk.Frame(body, style="Card.TFrame")
+        g.pack(fill="x", pady=(8, 0))
+        for i, (k, v) in enumerate(rows):
+            lc, vc = (1, 0) if self.rtl else (0, 1)
+            ttk.Label(g, text=T(k), style="Muted.TLabel").grid(row=i, column=lc, sticky=self.E, padx=8, pady=1)
+            ttk.Label(g, text=str(v), style="Card.TLabel", wraplength=340, justify=self.J).grid(
+                row=i, column=vc, sticky=self.E if False else ("e" if self.rtl else "w"), pady=1)
+        g.columnconfigure(0 if self.rtl else 1, weight=1)
+        tasks = u.get("tasks") or {}
+        if tasks:
+            ttk.Label(body, text=T("mdl_used_for"), style="CardBold.TLabel").pack(anchor=self.E, pady=(10, 0))
+            for tk_, t in sorted(tasks.items(), key=lambda kv: -kv[1]["calls"]):
+                nm = T("task_" + tk_) if ("task_" + tk_) in TR else tk_
+                ttk.Label(body, text=f'{nm}: {t["calls"]} · {self.fmt_num(t["in"] + t["out"])} · ${t["cost"]:.4f}',
+                          style="Card.TLabel").pack(anchor=self.E)
+        # last 14 days
+        ttk.Label(body, text=T("mdl_chart"), style="CardBold.TLabel").pack(anchor=self.E, pady=(10, 2))
+        cv = tk.Canvas(body, width=420, height=84, bg=CARD, highlightthickness=0)
+        cv.pack(anchor=self.E)
+        days = [time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400 * k)) for k in range(13, -1, -1)]
+        vals = [(u.get("daily", {}).get(d_, [0, 0, 0, 0])[1] + u.get("daily", {}).get(d_, [0, 0, 0, 0])[2])
+                for d_ in days]
+        top_ = max(vals) or 1
+        for i, v in enumerate(vals):
+            x0 = 6 + (13 - i if self.rtl else i) * 29
+            h = 6 + 58 * v / top_ if v else 3
+            cv.create_rectangle(x0, 70 - h, x0 + 22, 70, fill=ACCENT if v else BORDER, outline="")
+            cv.create_text(x0 + 11, 78, text=days[i][8:], fill=MUTED, font=("Segoe UI", 7))
+        # buttons
+        br = ttk.Frame(body, style="Card.TFrame")
+        br.pack(fill="x", pady=(12, 0))
+        if not active:
+            ttk.Button(br, text=T("mdl_setactive"), style="Accent.TButton",
+                       command=lambda: self.models_activate(it["id"])).pack(side=self.S, padx=3)
+        ttk.Button(br, text=T("mdl_test"), command=lambda: self.models_test(it["id"])).pack(side=self.S, padx=3)
+        ttk.Button(br, text=T("mdl_edit_price"), command=lambda: self.models_price(it["id"])).pack(side=self.S, padx=3)
+        ttk.Button(br, text=T("mdl_rate"), command=self.models_rate).pack(side=self.S, padx=3)
+        br2 = ttk.Frame(body, style="Card.TFrame")
+        br2.pack(fill="x", pady=(6, 0))
+        ttk.Button(br2, text=T("mdl_more"), command=lambda: self.models_more(it["id"])).pack(side=self.S, padx=3)
+        ttk.Button(br2, text=T("mdl_remove"), style="Danger.TButton",
+                   command=lambda: self.models_remove(it["id"])).pack(side=self.S, padx=3)
+
+    def mdl_say(self, text, bad=False):
+        lb = getattr(self, "mdl_msg_lbl", None)
+        try:
+            if lb is not None and lb.winfo_exists():
+                lb.config(text=text, foreground=BAD if bad else MUTED)
+        except tk.TclError:
+            pass
+        if text:
+            self.toast(text, BAD if bad else None)
+
+    def models_add(self):
+        if self.mdl_busy:
+            return
+        text = self.mdl_entry.get().strip()
+        self.mdl_text = text
+        if len(parse_key_input(text)[1]) < 8:
+            self.mdl_say(T("mdl_err_short"), True)
+            return
+        self.mdl_busy = True
+        self.mdl_say(T("mdl_checking"))
+        box = {}
+
+        def work():
+            try:
+                box["r"] = detect_and_list(text)
+            except Exception as e:
+                box["r"] = {"ok": False, "error": str(e)}
+
+        threading.Thread(target=work, daemon=True).start()
+
+        def wait():
+            if "r" not in box:
+                self.root.after(300, wait)
+                return
+            self.mdl_busy = False
+            r = box["r"]
+            if not r.get("ok"):
+                err = r.get("error", "")
+                self.mdl_say(T("mdl_err_unknown") if err in ("unknown", "no_models") else
+                             (T("mdl_err_short") if err == "short" else T("mdl_err_auth", e=err)), True)
+                return
+            model = pick_default_model(r["provider"], r["models"])
+            e, new = add_model_entry(self.store, make_model_entry(r, model))
+            self.mdl_catalog[e["kid"]] = r["models"]
+            self.mdl_view = e["id"]
+            self.mdl_text = ""
+            self.save(quiet=True)
+            self.models_rebuild()
+            self.mdl_say(T("mdl_added", m=e.get("name") or e["model"], p=PROVIDERS.get(e["provider"], ("?",))[0])
+                         if new else T("mdl_exists"))
+
+        wait()
+
+    def models_activate(self, mid):
+        models_state(self.store)["active"] = mid
+        self.save(quiet=True)
+        self.models_rebuild()
+        self.toast(T("mdl_now_active"))
+
+    def models_remove(self, mid):
+        it = next((x for x in models_state(self.store)["items"] if x["id"] == mid), None)
+        if not it or not messagebox.askyesno(T("mdl_remove"), T("mdl_confirm_remove", m=it.get("name") or it["model"]),
+                                             parent=self.root):
+            return
+        remove_model_entry(self.store, mid)
+        self.mdl_view = ""
+        self.save(quiet=True)
+        self.models_rebuild()
+        self.toast(T("mdl_removed"))
+
+    def models_price(self, mid):
+        it = next((x for x in models_state(self.store)["items"] if x["id"] == mid), None)
+        if not it:
+            return
+        a, b, _s = model_price(it)
+        v = simpledialog.askstring(T("mdl_edit_price"), T("mdl_price_ask"), initialvalue=f"{a:g}, {b:g}",
+                                   parent=self.root)
+        if not v:
+            return
+        try:
+            x, y = [float(p.strip()) for p in v.replace("،", ",").split(",")[:2]]
+        except ValueError:
+            self.toast(T("mdl_price_bad"), BAD)
+            return
+        it["price"], it["price_src"] = [max(0.0, x), max(0.0, y)], "user"
+        self.save(quiet=True)
+        self.models_rebuild()
+
+    def models_rate(self):
+        m = models_state(self.store)
+        v = simpledialog.askfloat(T("mdl_rate"), T("mdl_rate_ask"), initialvalue=float(m.get("egp", 50)),
+                                  minvalue=1, maxvalue=1000, parent=self.root)
+        if v:
+            m["egp"] = float(v)
+            self.save(quiet=True)
+            self.models_rebuild()
+
+    def models_test(self, mid):
+        it = next((x for x in models_state(self.store)["items"] if x["id"] == mid), None)
+        if not it or self.mdl_busy:
+            return
+        self.mdl_busy = True
+        self.toast(T("mdl_testing"))
+        box = {}
+
+        def work():
+            t0 = time.time()
+            box["r"] = llm_call(self.store, [("me", "Reply with the single word: OK")], "", 40, None, "test", 25, it)
+            box["s"] = time.time() - t0
+
+        threading.Thread(target=work, daemon=True).start()
+
+        def wait():
+            if "r" not in box:
+                self.root.after(300, wait)
+                return
+            self.mdl_busy = False
+            self.models_rebuild()
+            if box["r"]:
+                self.toast(T("mdl_test_ok", s=f'{box["s"]:.1f}', t=box["r"][:40]))
+            else:
+                self.toast(T("mdl_test_fail"), BAD)
+
+        wait()
+
+    def models_more(self, mid):
+        it = next((x for x in models_state(self.store)["items"] if x["id"] == mid), None)
+        if not it or self.mdl_busy:
+            return
+        cat = self.mdl_catalog.get(it["kid"])
+        if cat:
+            self.models_picker(it, cat)
+            return
+        self.mdl_busy = True
+        self.toast(T("mdl_loading"))
+        box = {}
+
+        def work():
+            try:
+                box["r"] = list_provider_models(it["provider"], it["base"], it["key"])
+            except Exception as e:
+                box["r"] = (False, str(e))
+
+        threading.Thread(target=work, daemon=True).start()
+
+        def wait():
+            if "r" not in box:
+                self.root.after(300, wait)
+                return
+            self.mdl_busy = False
+            ok, res = box["r"]
+            if not ok or not res:
+                self.toast(T("mdl_err_auth", e=res if not ok else ""), BAD)
+                return
+            self.mdl_catalog[it["kid"]] = res
+            self.models_picker(it, res)
+
+        wait()
+
+    def models_picker(self, it, catalog):
+        win = tk.Toplevel(self.root)
+        win.title(T("mdl_more"))
+        win.configure(bg=BG)
+        win.geometry("460x480")
+        win.transient(self.root)
+        have = {x["model"] for x in models_state(self.store)["items"] if x["kid"] == it["kid"]}
+        ttk.Label(win, text=T("mdl_more"), style="Title.TLabel").pack(padx=14, pady=(12, 2), anchor=self.E)
+        q = ttk.Entry(win, justify="left")
+        q.pack(fill="x", padx=14, pady=4)
+        lbx = tk.Listbox(win, selectmode="extended", activestyle="none", bg=CARD, fg=TEXT, font=UI_FONT,
+                         highlightthickness=1, highlightbackground=BORDER, selectbackground=ACCENT,
+                         selectforeground=ON_ACCENT, bd=0)
+        sb = ttk.Scrollbar(win, orient="vertical", command=lbx.yview)
+        lbx.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y", padx=(0, 8), pady=4)
+        lbx.pack(fill="both", expand=True, padx=(14, 0), pady=4)
+        shown = []
+
+        def refill(*_):
+            lbx.delete(0, "end")
+            shown.clear()
+            needle = q.get().strip().lower()
+            for m_ in sorted(catalog, key=lambda x: x["id"]):
+                if m_["id"] in have or (needle and needle not in m_["id"].lower() and needle not in
+                                        str(m_.get("name", "")).lower()):
+                    continue
+                shown.append(m_)
+                lbx.insert("end", m_["id"])
+
+        q.bind("<KeyRelease>", refill)
+        refill()
+
+        def add_sel():
+            sel = [shown[i] for i in lbx.curselection()]
+            for m_ in sel:
+                add_model_entry(self.store, make_model_entry(
+                    {"provider": it["provider"], "base": it["base"], "key": it["key"]}, m_), make_active=False)
+            self.save(quiet=True)
+            win.destroy()
+            self.models_rebuild()
+            if sel:
+                self.toast(T("mdl_added_n", n=len(sel)))
+
+        ttk.Button(win, text=T("mdl_add_selected"), style="Accent.TButton", command=add_sel).pack(pady=10)
+
     def show_page(self, key):
         if self.page == "chat" and key != "chat":
             self.commit_qa(quiet=True)
@@ -14026,6 +15903,8 @@ class App:
             self.refresh_day()
         if key == "cal":
             self.cal_refresh()
+        if key == "models":
+            self.models_rebuild()
 
     @property
     def compact(self):
@@ -14626,8 +16505,97 @@ class App:
         self.tabs = Segmented(body, [("look", T("tab_look")), ("colors", T("tab_colors")),
                                      ("behavior", T("tab_behavior"))], self.detail_tab, self.set_detail_tab)
         self.tabs.pack(anchor=self.E, pady=(0, 10))
+        ub = ttk.Frame(body, style="Card.TFrame")
+        ub.place(relx=0.0 if not self.rtl else 1.0, rely=0.0, anchor="nw" if not self.rtl else "ne")
+        self.undo_btn = ttk.Button(ub, text="↶ " + T("undo"), command=self.undo)
+        self.redo_btn = ttk.Button(ub, text="↷ " + T("redo"), command=self.redo)
+        self.undo_btn.pack(side="left", padx=2)
+        self.redo_btn.pack(side="left", padx=2)
+        self._update_undo_btns()
         self.detail_body = ttk.Frame(body, style="Card.TFrame")
         self.detail_body.pack(fill="both", expand=True)
+
+    # ---------- undo / redo for the character editor ----------
+    def _snap(self):
+        return (copy.deepcopy(self.store["characters"]), self.store.get("active", ""), self.selected_char)
+
+    def push_undo(self):
+        st = getattr(self, "_undo", None)
+        if st is None:
+            st = self._undo = []
+            self._redo = []
+        snap = self._snap()
+        if st and st[-1][0] == snap[0] and st[-1][2] == snap[2]:
+            return
+        st.append(snap)
+        del st[:-60]
+        self._redo.clear()
+        self._update_undo_btns()
+
+    def _restore(self, snap):
+        chars, active, sel = snap
+        old = set(self.store["characters"])
+        self.store["characters"].clear()
+        self.store["characters"].update(copy.deepcopy(chars))
+        self.store["active"] = active if active in chars else next(iter(chars), "")
+        self.selected_char = sel if sel in chars else self.store["active"]
+        for n in old - set(chars):
+            self.remove_pet(n)
+            self.sims.pop(n, None)
+        for n, c in chars.items():
+            if c.get("on_desktop") and n not in self.pets:
+                try:
+                    self.pets[n] = PetWindow(self, n, slot=len(self.pets))
+                except Exception:
+                    pass
+            elif not c.get("on_desktop") and n in self.pets:
+                self.remove_pet(n)
+        self.save(quiet=True)
+        self.refresh_chars()
+        self.build_details()
+        self._update_undo_btns()
+
+    def _key_undo(self, event=None):
+        w = getattr(event, "widget", None)
+        if w is not None and w.winfo_class() in ("Entry", "TEntry", "Text"):
+            return None                      # let text boxes use their own undo
+        if getattr(self, "char_view", "mine") != "mine" and self.store["characters"] is None:
+            return None
+        return self.undo()
+
+    def _key_redo(self, event=None):
+        w = getattr(event, "widget", None)
+        if w is not None and w.winfo_class() in ("Entry", "TEntry", "Text"):
+            return None
+        return self.redo()
+
+    def undo(self, event=None):
+        st = getattr(self, "_undo", None)
+        if not st:
+            self.toast(T("nothing_undo"))
+            return "break"
+        self._redo.append(self._snap())
+        self._restore(st.pop())
+        self.toast(T("undone"))
+        return "break"
+
+    def redo(self, event=None):
+        rd = getattr(self, "_redo", None)
+        if not rd:
+            return "break"
+        self._undo.append(self._snap())
+        self._restore(rd.pop())
+        self.toast(T("redone"))
+        return "break"
+
+    def _update_undo_btns(self):
+        for attr, stack in (("undo_btn", "_undo"), ("redo_btn", "_redo")):
+            b = getattr(self, attr, None)
+            try:
+                if b is not None and b.winfo_exists():
+                    b.configure(state="normal" if getattr(self, stack, None) else "disabled")
+            except Exception:
+                pass
 
     def set_detail_tab(self, key):
         self.detail_tab = key
@@ -14664,14 +16632,16 @@ class App:
             Segmented(ga, [(v, lab("age", v)) for v in AGES], cfg.get("age", "adult"),
                       lambda v: self.set_part("age", v), small=True).pack(side=self.S, padx=(8, 0) if not self.rtl else (0, 8))
             self.form_row(g, 0, T("gender") + " · " + T("age"), ga)
-            hairs = [h for h in HAIR_STYLES if (h not in ("buzz", "spiky") if female else h not in HIJABS)]
+            hairs = allowed_hair(female)
             fields = [("hair_style", "hair", hairs)]
             if not female:
                 fields.append(("facial_hair", "beard", FACIAL_HAIR))
-            tops = TOP_STYLES if female else [t for t in TOP_STYLES if t not in ("dress", "abaya")]
-            bottoms = BOTTOM_STYLES if female else [b for b in BOTTOM_STYLES if b not in ("skirt", "long_skirt")]
+            tops = allowed_tops(female)
+            bottoms = allowed_bottoms(female)
             fields += [("top_style", "top", tops), ("bottom_style", "bottom", bottoms),
-                       ("accessory", "accessory", ACCESSORIES), ("neck", "neck", NECKS)]
+                       ("accessory", "accessory", ACCESSORIES), ("neck", "neck", NECKS),
+                       ("face_mark", "face_mark_t", FACE_MARKS), ("shoe_style", "shoe_style_t", SHOE_STYLES),
+                       ("back", "back_t", BACKS)]
             for r, (key, tkey, values) in enumerate(fields, start=1):
                 box = Choice(g, values, labels(key), command=lambda v, k=key: self.set_part(k, v), width=20,
                              icons=icon_map(key, values))
@@ -14866,19 +16836,20 @@ class App:
         self.cur_cfg()["actions"][key] = bool(value)
         self.save(quiet=True)
 
+    @undoable
     def set_gender(self, gender):
         cfg = self.cur_cfg()
         cfg["gender"] = gender
         if gender == "female":
             cfg["facial_hair"] = "none"
-            if cfg.get("hair_style") in ("short", "spiky", "buzz"):
+            if cfg.get("hair_style") in MALE_HAIR + ("short",):
                 cfg["hair_style"] = "long"
         else:
-            if cfg.get("hair_style") in ("long", "bun", "ponytail") + HIJABS:
+            if cfg.get("hair_style") in FEMALE_HAIR + HIJABS:
                 cfg["hair_style"] = "short"
-            if cfg.get("top_style") in ("dress", "abaya"):
+            if cfg.get("top_style") in FEMALE_ONLY_TOPS:
                 cfg["top_style"] = "hoodie"
-            if cfg.get("bottom_style") in ("skirt", "long_skirt"):
+            if cfg.get("bottom_style") in FEMALE_ONLY_BOTTOMS:
                 cfg["bottom_style"] = "pants"
         self.save(quiet=True)
         self.refresh_chars()
@@ -14907,6 +16878,7 @@ class App:
         self.char_cards.set_items(items, self.selected_char)
         self.build_details()
 
+    @undoable
     def set_part(self, key, value):
         self.cur_cfg()[key] = value
         self.save(quiet=True)
@@ -14920,18 +16892,22 @@ class App:
                 chosen = "#020202"
             self.set_part(key, chosen)
 
+    @undoable
     def randomize_char(self):
         cfg = self.cur_cfg()
         female = cfg.get("gender") == "female"
-        cfg.update(hair_style=random.choice(["long", "bun", "curly", "ponytail", "hijab", "hijab_turban", "hijab_long"]
-                                            if female else ["short", "curly", "spiky", "buzz", "ponytail"]),
-                   top_style=random.choice(TOP_STYLES if female else ["hoodie", "shirt", "jacket", "suit", "labcoat"]),
-                   bottom_style=random.choice(BOTTOM_STYLES if female else ["pants", "jeans", "shorts"]),
+        cfg.update(hair_style=random.choice(allowed_hair(female)),
+                   top_style=random.choice(allowed_tops(female)),
+                   bottom_style=random.choice(allowed_bottoms(female)),
+                   face_mark=random.choice(["none", "none", "none"] + FACE_MARKS),
+                   shoe_style=random.choice(SHOE_STYLES),
+                   back=random.choice(["none"] * 5 + BACKS),
                    hijab_color=random.choice(HIJAB_COLORS),
                    skin=random.choice(SKINS), hair_color=random.choice(HAIRS), top=random.choice(TOPS),
                    bottom=random.choice(BOTTOMS),
-                   facial_hair="none" if female else random.choice(["none", "none", "beard", "stubble", "mustache"]),
-                   accessory=random.choice(["none", "none", "glasses", "cap", "headphones"]),
+                   facial_hair="none" if female else random.choice(["none", "none"] + FACIAL_HAIR),
+                   accessory=random.choice(["none", "none", "glasses", "cap", "headphones", "round_glasses", "beanie",
+                                            "headband", "bow", "flower"]),
                    shoes=random.choice(["#f2f2f2", "#222222", "#8b5a2b"]))
         self.save(quiet=True)
         self.refresh_chars()
@@ -15051,14 +17027,23 @@ class App:
         self.g_canvas.yview_moveto(0)
 
     def gallery_fill(self):
+        """Draws the cards in small batches so 200 characters open instantly instead of freezing the window."""
         inner = self.g_inner
         for w in inner.winfo_children():
             w.destroy()
         items = self.gallery_items()
         self.g_count.config(text=T("g_count", n=len(items)))
         self.g_cards = {}
-        cols = self.g_cols
-        for n, i in enumerate(items):
+        self.g_gen = getattr(self, "g_gen", 0) + 1
+        gen, cols = self.g_gen, self.g_cols
+        self._g_batch(gen, items, cols, 0)
+
+    def _g_batch(self, gen, items, cols, start, size=20):
+        if gen != self.g_gen or not self.g_inner.winfo_exists():
+            return
+        inner = self.g_inner
+        for n in range(start, min(start + size, len(items))):
+            i = items[n]
             item = GALLERY[i]
             if i not in self.g_imgs:
                 self.g_imgs[i] = self.sprites.get(self.gallery_cfg(item), "stand", 0, CALM_FACE, 0, False, False, 3,
@@ -15074,6 +17059,8 @@ class App:
             self.gallery_paint(i)
         inner.update_idletasks()
         self.g_canvas.configure(scrollregion=self.g_canvas.bbox("all"))
+        if start + size < len(items):
+            self.root.after(8, lambda: self._g_batch(gen, items, cols, start + size, size))
 
     def gallery_paint(self, i, hot=False):
         cv = self.g_cards.get(i)
@@ -15132,6 +17119,7 @@ class App:
         items = self.gallery_items() or list(range(len(GALLERY)))
         self.gallery_show(random.choice([i for i in items if i != self.g_sel] or items))
 
+    @undoable
     def gallery_add(self, i):
         item = GALLERY[i]
         cfg = self.gallery_cfg(item)
@@ -15150,6 +17138,7 @@ class App:
         self.store.setdefault("flags", {})["gallery"] = 1
         self.set_char_view("mine")
 
+    @undoable
     def gallery_apply(self, i):
         """Keeps the character's name, intro and behaviour, and gives it the gallery look."""
         chars = self.store["characters"]
@@ -15169,6 +17158,7 @@ class App:
         self.toast(T("g_applied", n=cur))
         self.set_char_view("mine")
 
+    @undoable
     def new_char(self, preset="male"):
         base = {"male": "Man", "female": "Woman"}[preset]
         name = unique_name(base, self.store["characters"])
@@ -15183,6 +17173,7 @@ class App:
         if first:
             self.build_details()
 
+    @undoable
     def dup_char(self):
         name = unique_name(self.selected_char + " 2", self.store["characters"])
         self.store["characters"][name] = copy.deepcopy(self.cur_cfg())
@@ -15191,6 +17182,7 @@ class App:
         self.save()
         self.refresh_chars()
 
+    @undoable
     def rename_char(self, name=None):
         old = self.selected_char
         if name is None:
@@ -15217,6 +17209,7 @@ class App:
             return
         if not messagebox.askyesno(T("delete"), T("confirm_delete", n=self.selected_char), parent=self.root):
             return
+        self.push_undo()
         name = self.selected_char
         self.remove_pet(name)
         del self.store["characters"][name]
@@ -15235,7 +17228,7 @@ class App:
         if not path:
             return
         parts, notes = None, []
-        if self.store.get("ai_key"):
+        if has_ai(self.store):
             self.toast(T("photo_ai"))
             self.root.update()
             parts, notes = avatar_from_ai(self.store, path)
@@ -16237,19 +18230,32 @@ class App:
         self.user_e.pack(fill="x", pady=(4, 0))
         self.user_e.bind("<FocusOut>", lambda e: self.set_user_name())
         self.user_e.bind("<Return>", lambda e: self.set_user_name())
+        ttk.Label(body, text=T("birthday_lbl"), style="Card.TLabel").pack(anchor=self.E, pady=(10, 0))
+        br = ttk.Frame(body, style="Card.TFrame")
+        br.pack(fill="x", pady=(4, 0))
+        days = [str(i) for i in range(0, 32)]
+        months = [str(i) for i in range(0, 13)]
+        dl = {"0": "— " + T("bday_day")}
+        dl.update({str(i): str(i) for i in range(1, 32)})
+        ml = {"0": "— " + T("bday_month")}
+        ml.update({str(i): (AR_MONTHS[i - 1] if self.rtl else time.strftime("%B", (2000, i, 1, 0, 0, 0, 0, 1, -1)))
+                   for i in range(1, 13)})
+        self.bd_day = Choice(br, days, dl, command=lambda v: self.set_birthday(), width=8)
+        self.bd_day.set_value(str(int(self.store.get("birth_day", 0) or 0)))
+        self.bd_month = Choice(br, months, ml, command=lambda v: self.set_birthday(), width=12)
+        self.bd_month.set_value(str(int(self.store.get("birth_month", 0) or 0)))
+        self.bd_month.pack(side=self.S, fill="x", expand=True)
+        self.bd_day.pack(side=self.S, fill="x", expand=True, padx=6)
+        self.switch_row(body, T("bday_on"), self.store.get("birthday_on", True), self.set_birthday_on)
+        ttk.Label(body, text=T("bday_hint"), style="Muted.TLabel", wraplength=280, justify=self.J).pack(anchor=self.E)
+        ttk.Button(body, text=T("bday_test"), command=self.test_birthday).pack(anchor=self.E, pady=(6, 0))
         ai, body = self.card(cols[0], T("ai_title"), T("ai_hint"), wrap=290)
         ai.pack(fill="x", pady=(0, 12))
-        prow = ttk.Frame(body, style="Card.TFrame")
-        prow.pack(fill="x")
-        Segmented(prow, [("gemini", "Gemini"), ("claude", "Claude")], self.store.get("ai_provider", "gemini"),
-                  lambda v: self.set_setting("ai_provider", v), small=True).pack(anchor=self.E)
-        self.ai_e = ttk.Entry(body, justify="left", show="•")
-        self.ai_e.insert(0, self.store.get("ai_key", ""))
-        self.ai_e.pack(fill="x", pady=(6, 0))
-        save_key = lambda e=None: (self.set_setting("ai_key", self.ai_e.get().strip()), self.toast(T("ai_saved")))
-        self.ai_e.bind("<Return>", save_key)
-        self.ai_e.bind("<FocusOut>", lambda e: self.store.__setitem__("ai_key", self.ai_e.get().strip()))
-        ttk.Button(body, text=T("save"), command=save_key).pack(anchor=self.E, pady=(6, 0))
+        act = active_model(self.store)
+        ttk.Label(body, text=("🧠 " + (act.get("name") or act["model"])) if act else T("mdl_none_active"),
+                  style="CardBold.TLabel", wraplength=280, justify=self.J).pack(anchor=self.E)
+        ttk.Button(body, text=T("mdl_open"), style="Accent.TButton",
+                   command=lambda: self.show_page("models")).pack(anchor=self.E, pady=(6, 0))
         run, body = self.card(cols[0], T("run"))
         run.pack(fill="x", pady=(0, 12))
         self.switch_row(body, T("open_start"), self.store.get("start_on_open", True),
@@ -16415,6 +18421,24 @@ class App:
             self.next_greet = time.time() + self.greet_gap()
         self.save()
 
+    def set_birthday(self):
+        try:
+            self.store["birth_day"] = int(self.bd_day.get_value() or 0)
+            self.store["birth_month"] = int(self.bd_month.get_value() or 0)
+        except Exception:
+            return
+        self.save(quiet=True)
+
+    def set_birthday_on(self, v):
+        self.store["birthday_on"] = bool(v)
+        self.save(quiet=True)
+
+    def test_birthday(self):
+        if not self.pets:
+            self.toast(T("no_pets"), BAD)
+            return
+        self.demo["birthday"] = time.time() + 20
+
     def set_user_name(self):
         v = self.user_e.get().strip()
         if v != self.store.get("user_name", ""):
@@ -16453,6 +18477,7 @@ class App:
             return
         self.stop_pets()
         self.store = load_store()
+        migrate_models(self.store)
         set_lang(self.store.get("lang", "ar"))
         apply_store_look(self.store)
         self.setup_style()
@@ -16478,6 +18503,8 @@ class App:
             return
         data = copy.deepcopy(self.store)
         data["ai_key"] = ""
+        for it_ in (data.get("models") or {}).get("items", []):
+            it_["key"] = ""
         try:
             with open(path, "w", encoding="utf-8") as fh:
                 json.dump({"pixel_pal": "settings", "app": APP_VERSION, "version": STORE_VERSION,
@@ -16501,6 +18528,12 @@ class App:
         if not messagebox.askyesno(T("move_import"), T("move_confirm"), parent=self.root):
             return False
         data["ai_key"] = self.store.get("ai_key", "")
+        mine = {x["id"]: x for x in models_state(self.store)["items"]}
+        for it_ in (data.get("models") or {}).get("items", []):
+            if isinstance(it_, dict) and not it_.get("key") and it_.get("id") in mine:
+                it_["key"] = mine[it_["id"]].get("key", "")
+        data["models"] = {**(data.get("models") or {}), "items": [x for x in (data.get("models") or {}).get("items", [])
+                                                                   if isinstance(x, dict) and x.get("key")]}
         try:
             self.save(quiet=True)
             make_backup(force=True)
@@ -16512,6 +18545,7 @@ class App:
             return False
         self.stop_pets()
         self.store = load_store()
+        migrate_models(self.store)
         set_lang(self.store.get("lang", "ar"))
         apply_store_look(self.store)
         self.setup_style()
@@ -18404,6 +20438,166 @@ def run_selftest():
     skip("transparency over a real wallpaper", "needs a person: look at the pet on a coloured desktop")
     skip("sits on top of a window", "not built for macOS yet")
     skip("music detection, typing counter, tray icon, lid events, run at login", "not built for macOS yet")
+
+    # ---- v29 features: new styles, undo/redo, birthday
+    if "pet" in state:
+        def t_styles():
+            app = state["app"]
+            n = 0
+            base = dict(DEFAULT_PARTS)
+            combos = []
+            for g in ("male", "female"):
+                for lst, key in ((allowed_hair(g == "female"), "hair_style"), (FACIAL_HAIR, "facial_hair"),
+                                 (allowed_tops(g == "female"), "top_style"), (allowed_bottoms(g == "female"), "bottom_style"),
+                                 (ACCESSORIES, "accessory"), (NECKS, "neck"), (FACE_MARKS, "face_mark"),
+                                 (SHOE_STYLES, "shoe_style"), (BACKS, "back")):
+                    for v in lst:
+                        c = dict(base, gender=g)
+                        c[key] = v
+                        combos.append(c)
+            for c in combos:
+                for pose in ("stand", "walk", "sit", "wave", "dance", "chute"):
+                    app.sprites.get(c, pose, 1, CALM_FACE, 1, False, False, 2, None)
+                    n += 1
+            return True, f"{len(combos)} style variants x 6 poses = {n} sprites drawn without a crash"
+        check("every new hair / clothes / accessory style draws", t_styles)
+
+        def t_undo():
+            app = state["app"]
+            name = app.selected_char if app.selected_char in app.store["characters"] else next(iter(app.store["characters"]))
+            app.selected_char = name
+            before = app.store["characters"][name].get("top_style")
+            new = "hawaiian" if before != "hawaiian" else "blazer"
+            app.set_part("top_style", new)
+            ok1 = app.store["characters"][name]["top_style"] == new
+            app.undo()
+            ok2 = app.store["characters"][name]["top_style"] == before
+            app.redo()
+            ok3 = app.store["characters"][name]["top_style"] == new
+            app.undo()
+            return ok1 and ok2 and ok3, f"change={ok1} undo={ok2} redo={ok3}"
+        check("undo / redo in the character editor", t_undo)
+
+        def t_undo_delete():
+            app = state["app"]
+            app.new_char("female")
+            n_now = len(app.store["characters"])
+            app.undo()
+            ok = len(app.store["characters"]) == n_now - 1
+            app.redo()
+            ok2 = len(app.store["characters"]) == n_now
+            name = app.selected_char
+            app.undo()
+            return ok and ok2, f"new char undone={ok}, redone={ok2}"
+        check("undo brings back / removes whole characters", t_undo_delete)
+
+        def t_birthday():
+            app = state["app"]
+            app.store["birth_day"] = time.localtime().tm_mday
+            app.store["birth_month"] = time.localtime().tm_mon
+            ok1 = app.birthday_today()
+            cfg = next(iter(app.store["characters"].values()))
+            hat = app.dress(cfg).get("accessory")
+            pet = state["pet"]
+            pet._bday_seen = None
+            app.birthday_step(pet, time.time())
+            pump(1.2)
+            exts = [pet.horn_ext(time.time(), "stand") for _ in range(1)]
+            app.store["birth_day"] = 0
+            app.store["birth_month"] = 0
+            ok2 = not app.birthday_today()
+            return ok1 and hat == "party_hat" and ok2, f"today={ok1}, hat={hat}, off when no date={ok2}"
+        check("birthday: party hat on the day, off on other days", t_birthday)
+
+        def t_horn():
+            app = state["app"]
+            pet = state["pet"]
+            app.demo["birthday"] = time.time() + 20
+            peak = 0.0
+            for i in range(130):
+                pet.t = i * 0.06
+                peak = max(peak, pet.horn_ext(time.time(), "stand"))
+            pump(1.0)
+            app.demo.pop("birthday", None)
+            return peak > 0.5, f"horn reaches {peak:.2f} while tooting"
+        check("birthday: party horn is blown", t_horn)
+
+    # ---- models page (API keys): runs against a tiny fake server on this computer, no real key is used
+    if "pet" in state:
+        def t_models_page():
+            import http.server
+            app = state["app"]
+
+            class H(http.server.BaseHTTPRequestHandler):
+                def log_message(self, *a):
+                    pass
+
+                def _send(self, obj):
+                    b = json.dumps(obj).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(b)))
+                    self.end_headers()
+                    self.wfile.write(b)
+
+                def do_GET(self):
+                    self._send({"data": [{"id": "demo-mini"}, {"id": "demo-large"}, {"id": "demo-embed-x"}]})
+
+                def do_POST(self):
+                    self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                    self._send({"choices": [{"message": {"content": "OK"}}],
+                                "usage": {"prompt_tokens": 11, "completion_tokens": 3}})
+            srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            saved = copy.deepcopy(app.store.get("models"))
+            try:
+                app.store["models"] = {}
+                app.show_page("models")
+                pump(0.3)
+                ok_empty = not models_state(app.store)["items"]
+                app.mdl_entry.delete(0, "end")
+                app.mdl_entry.insert(0, f"http://127.0.0.1:{srv.server_address[1]}/v1 selftest-key-123456789")
+                app.models_add()
+                for _ in range(80):
+                    pump(0.1)
+                    if models_state(app.store)["items"]:
+                        break
+                m = models_state(app.store)
+                ok_add = len(m["items"]) == 1 and m["items"][0]["model"] in ("demo-mini", "demo-large")
+                ent = m["items"][0]
+                ok_call = ai_reply(app.store, [("me", "hi")], "x") == "OK"
+                pump(0.6)
+                app.models_rebuild()
+                ok_tokens = ent["usage"]["in"] == 11 and ent["usage"]["out"] == 3
+                app.models_activate(ent["id"])
+                app.models_remove(ent["id"]) if False else remove_model_entry(app.store, ent["id"])
+                app.models_rebuild()
+                ok_rm = not models_state(app.store)["items"] and models_state(app.store)["removed"]["tokens"] == 14
+                app.show_page("home")
+                return ok_empty and ok_add and ok_call and ok_tokens and ok_rm, \
+                    f"empty={ok_empty} added={ok_add} call={ok_call} tokens={ok_tokens} removed={ok_rm}"
+            finally:
+                srv.shutdown()
+                app.store["models"] = saved or {}
+        check("models page: add a key, use the model, count tokens, remove it", t_models_page)
+
+        def t_gallery_all():
+            n = 0
+            app = state["app"]
+            for item in GALLERY:
+                cfg = app.gallery_cfg(item)
+                app.sprites.get(cfg, "stand", 0, CALM_FACE, 0, False, False, 2, None)
+                n += 1
+            return n >= 200, f"{n} gallery characters draw"
+        check("gallery: all 200 characters draw", t_gallery_all)
+
+    def t_extras():
+        miss = [n for n, ok in (("opencv", cv2 is not None), ("sympy", has_module("sympy")), ("pypdf", has_module("pypdf")),
+                                ("pillow", Image is not None)) if not ok]
+        if getattr(sys, "frozen", False):
+            return not miss, "all bundled" if not miss else "missing in the build: " + ", ".join(miss)
+        return True, "source run (not checked): " + (", ".join(miss) or "all present")
+    check("add-ons are bundled (face detection, equations, PDF, photos)", t_extras)
 
     # ---- close and read the error log
     def t_errors():

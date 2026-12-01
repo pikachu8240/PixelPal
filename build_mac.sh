@@ -2,7 +2,7 @@
 # Builds PixelPal.app on a Mac (needs Python 3.10+ from python.org, with Tk). Run: bash build_mac.sh
 set -e
 cd "$(dirname "$0")"
-python3 -m pip install --upgrade pip pyinstaller pillow pypdf tzdata
+python3 -m pip install --upgrade pip pyinstaller pillow pypdf tzdata opencv-python-headless numpy sympy
 python3 - <<'PY'
 from PIL import Image
 import os
@@ -15,7 +15,7 @@ PY
 iconutil -c icns PixelPal.iconset -o PixelPal.icns
 python3 -m PyInstaller --noconfirm --windowed --name PixelPal --icon PixelPal.icns \
   --osx-bundle-identifier com.ahmedhallawa.pixelpal --collect-data tzdata --hidden-import pypdf \
-  --exclude-module cv2 --exclude-module numpy --exclude-module sympy --exclude-module scipy \
+  --hidden-import cv2 --collect-data cv2 --hidden-import sympy --exclude-module scipy \
   --exclude-module matplotlib --exclude-module pandas pixel_pal.py
 codesign --force --deep --sign - dist/PixelPal.app
 mkdir -p out
