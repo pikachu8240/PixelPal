@@ -210,7 +210,7 @@ except Exception:
     cv2 = None
 
 APP_NAME = "Pixel Pal"
-APP_VERSION = "v29"
+APP_VERSION = "v30"
 HERE = (os.path.dirname(sys.executable) if getattr(sys, "frozen", False)
         else os.path.dirname(os.path.abspath(__file__)))
 # Installed copies keep their data outside the program folder, so updating, re-installing or moving the
@@ -3025,6 +3025,44 @@ def list_backups():
     return [os.path.join(BACKUP_DIR, n) for n in names]
 
 
+SAFE_DIR = os.path.join(os.path.expanduser("~"), "Documents", "PixelPal_Backup")
+SAFE_FILE = os.path.join(SAFE_DIR, "pet_data_safe_copy.json")
+
+
+def mirror_safe_copy():
+    """Keeps a second copy of the data OUTSIDE the program's data folder (Documents\\PixelPal_Backup), without
+    the API keys, so a mistaken uninstall + 'delete my data' never loses the characters and settings."""
+    try:
+        data = _read_json(DATA_PATH)
+        data.pop("ai_key", None)
+        m = data.get("models")
+        if isinstance(m, dict):
+            for it in m.get("items", []) or []:
+                if isinstance(it, dict):
+                    it.pop("key", None)
+        os.makedirs(SAFE_DIR, exist_ok=True)
+        tmp = SAFE_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, SAFE_FILE)
+    except Exception:
+        pass
+
+
+def restore_safe_copy_if_empty():
+    """New install with no data folder content but a safe copy in Documents: bring everything back."""
+    try:
+        if not os.path.exists(DATA_PATH) and os.path.exists(SAFE_FILE):
+            _read_json(SAFE_FILE)
+            os.makedirs(DATA_DIR, exist_ok=True)
+            with open(SAFE_FILE, "rb") as src, open(DATA_PATH, "wb") as dst:
+                dst.write(src.read())
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def make_backup(force=False):
     """Copies pet_data.json into pet_backups once a day (or now), keeping the last 7 copies."""
     if not os.path.exists(DATA_PATH):
@@ -3037,6 +3075,7 @@ def make_backup(force=False):
     _read_json(DATA_PATH)                      # never back up a broken file
     with open(DATA_PATH, "rb") as src, open(path, "wb") as dst:
         dst.write(src.read())
+    mirror_safe_copy()
     for old in list_backups()[7:]:
         try:
             os.remove(old)
@@ -3050,6 +3089,7 @@ def protect_data_on_update():
     1) If the data folder is new but an older pet_data.json sits next to the program, copy it over.
     2) If the version changed since the last start, copy pet_data.json to pet_backups/before_update_<old>.json."""
     try:
+        restore_safe_copy_if_empty()
         if DATA_DIR != HERE and not os.path.exists(DATA_PATH):
             old = os.path.join(HERE, "pet_data.json")
             if os.path.exists(old):
@@ -5030,31 +5070,51 @@ def make_dpi_aware():
             pass
 
 
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def _old_startup_bat():
+    return os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs",
+                        "Startup", "DesktopPet.bat")
+
+
 def set_startup(enabled):
-    """Adds or removes a small .bat in the Windows Startup folder so the studio opens at sign-in."""
+    """Opens Pixel Pal by itself when Windows starts (per-user Run key: no console flash, no admin)."""
     if sys.platform != "win32":
         return
-    folder = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows",
-                          "Start Menu", "Programs", "Startup")
-    path = os.path.join(folder, "DesktopPet.bat")
-    if enabled:
-        if getattr(sys, "frozen", False):                  # built exe: start the exe itself
-            line = f'start "" "{sys.executable}"'
+    import winreg
+    if getattr(sys, "frozen", False):                      # built exe: start the exe itself
+        cmd = f'"{sys.executable}"'
+    else:
+        pyw = sys.executable.replace("python.exe", "pythonw.exe")
+        if not os.path.exists(pyw):
+            pyw = sys.executable
+        cmd = f'"{pyw}" "{os.path.abspath(__file__)}"'
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+        if enabled:
+            winreg.SetValueEx(k, "PixelPal", 0, winreg.REG_SZ, cmd)
         else:
-            pyw = sys.executable.replace("python.exe", "pythonw.exe")
-            if not os.path.exists(pyw):
-                pyw = sys.executable
-            line = f'start "" "{pyw}" "{os.path.abspath(__file__)}"'
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(f'@echo off\r\n{line}\r\n')
-    elif os.path.exists(path):
-        os.remove(path)
+            try:
+                winreg.DeleteValue(k, "PixelPal")
+            except FileNotFoundError:
+                pass
+    try:                                                   # the older way (a .bat in the Startup folder)
+        if os.path.exists(_old_startup_bat()):
+            os.remove(_old_startup_bat())
+    except OSError:
+        pass
 
 
 def startup_enabled():
-    folder = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows",
-                          "Start Menu", "Programs", "Startup")
-    return os.path.exists(os.path.join(folder, "DesktopPet.bat"))
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            winreg.QueryValueEx(k, "PixelPal")
+            return True
+    except OSError:
+        return os.path.exists(_old_startup_bat())
 
 
 # ---------------------------------------------------------------------------
@@ -7889,7 +7949,7 @@ def list_provider_models(provider, base, key):
 def pick_default_model(provider, models):
     ids = [m["id"] for m in models]
     for pat in DEFAULT_PICK.get(provider, ()):
-        hits = [i for i in ids if re.search(pat, i, re.I) and not re.search(r"preview|exp|vision|audio", i, re.I)]
+        hits = [i for i in ids if re.search(pat, i, re.I) and not re.search(r"preview|exp|vision|audio|:batch|embed|moderation|whisper|tts", i, re.I)]
         if hits:
             hits.sort(key=lambda i: ("latest" in i, i))
             return next(m for m in models if m["id"] == hits[-1])
@@ -11420,6 +11480,17 @@ def draw_icon(c, key, cx, cy, s, color, w=2, bg=None):
             for gy in (0.12, 0.5):
                 c.create_oval(cx + gx * s - 1.4, cy + gy * s - 1.4, cx + gx * s + 1.4, cy + gy * s + 1.4,
                               fill=color, outline=color)
+    elif key == "models":                           # AI chip: square with pins and a spark inside
+        round_rect(c, cx - 0.62 * s, cy - 0.62 * s, cx + 0.62 * s, cy + 0.62 * s, 0.22 * s, fill=bg or "",
+                   outline=color, width=w)
+        for d in (-0.3, 0.3):
+            c.create_line(cx + d * s, cy - 0.62 * s, cx + d * s, cy - 0.95 * s, fill=color, width=w, capstyle="round")
+            c.create_line(cx + d * s, cy + 0.62 * s, cx + d * s, cy + 0.95 * s, fill=color, width=w, capstyle="round")
+            c.create_line(cx - 0.62 * s, cy + d * s, cx - 0.95 * s, cy + d * s, fill=color, width=w, capstyle="round")
+            c.create_line(cx + 0.62 * s, cy + d * s, cx + 0.95 * s, cy + d * s, fill=color, width=w, capstyle="round")
+        c.create_polygon(cx, cy - 0.34 * s, cx + 0.1 * s, cy - 0.1 * s, cx + 0.34 * s, cy, cx + 0.1 * s, cy + 0.1 * s,
+                         cx, cy + 0.34 * s, cx - 0.1 * s, cy + 0.1 * s, cx - 0.34 * s, cy, cx - 0.1 * s, cy - 0.1 * s,
+                         fill=color, outline=color)
     elif key == "menu":
         for dy in (-0.55, 0, 0.55):
             c.create_line(cx - 0.75 * s, cy + dy * s, cx + 0.75 * s, cy + dy * s, fill=color, width=w + 1,
@@ -11432,6 +11503,27 @@ def draw_icon(c, key, cx, cy, s, color, w=2, bg=None):
     elif key in ("left", "right"):
         d = -1 if key == "left" else 1
         c.create_line(cx - 0.3 * d * s, cy - 0.55 * s, cx + 0.3 * d * s, cy, cx - 0.3 * d * s, cy + 0.55 * s, **kw)
+
+
+PROVIDER_COLORS = {"openai": "#10a37f", "anthropic": "#d97757", "gemini": "#4285f4", "openrouter": "#6467f2",
+                   "groq": "#f55036", "xai": "#222222", "deepseek": "#4d6bfe", "mistral": "#fa520f",
+                   "together": "#0f6fff", "fireworks": "#7c3aed", "perplexity": "#20808d", "cerebras": "#e8590c",
+                   "cohere": "#39594d", "huggingface": "#f5a623", "nvidia": "#76b900", "moonshot": "#1a1a2e",
+                   "qwen": "#615ced", "siliconflow": "#8b5cf6", "custom": "#6b7280"}
+
+
+def provider_badge(parent, provider, size=30, bg=None):
+    """A round coloured badge with the provider's first letter (works offline, no image files)."""
+    cv = tk.Canvas(parent, width=size, height=size, bg=bg or bg_of(parent), highlightthickness=0)
+    col = PROVIDER_COLORS.get(provider, "#6b7280")
+    cv.create_oval(1, 1, size - 1, size - 1, fill=col, outline="")
+    name = PROVIDERS.get(provider, ("?",))[0]
+    if provider == "custom":
+        draw_icon(cv, "models", size / 2, size / 2, size * 0.26, "#ffffff", 2, bg=col)
+    else:
+        cv.create_text(size / 2, size / 2 - 1, text=name[:1].upper(), fill="#ffffff",
+                       font=("Segoe UI Semibold", max(8, int(size * 0.42))))
+    return cv
 
 
 class Switch(tk.Canvas):
@@ -12644,6 +12736,11 @@ class App:
         if self.bugs:
             self.end_bugs(quiet=True)
         self.stop_pets()
+        try:
+            self.save(quiet=True)
+            mirror_safe_copy()
+        except Exception:
+            pass
         if self.tray is not None:
             try:
                 self.tray.stop()
@@ -15581,15 +15678,20 @@ class App:
         r.pack(fill="x", pady=2)
         u = it.get("usage") or {}
         name = it.get("name") or it["model"]
-        top = tk.Label(r, text=("● " if active else "") + name, bg=bg, fg=GOOD if active else TEXT,
-                       font=("Segoe UI Semibold", 10), anchor="e" if self.rtl else "w", wraplength=290,
+        badge = provider_badge(r, it["provider"], 34, bg)
+        badge.pack(side="right" if self.rtl else "left", padx=(8, 0) if self.rtl else (0, 8))
+        col = tk.Frame(r, bg=bg)
+        col.pack(side="right" if self.rtl else "left", fill="x", expand=True)
+        top = tk.Label(col, text=("● " if active else "") + name, bg=bg, fg=GOOD if active else TEXT,
+                       font=("Segoe UI Semibold", 10), anchor="e" if self.rtl else "w", wraplength=240,
                        justify="right" if self.rtl else "left")
         top.pack(fill="x")
         sub = (f'{PROVIDERS.get(it["provider"], ("?",))[0]} · {int(u.get("calls", 0))} · '
                f'{self.fmt_num(int(u.get("in", 0)) + int(u.get("out", 0)))} · ${float(u.get("cost", 0)):.3f}')
-        s_ = tk.Label(r, text=sub, bg=bg, fg=MUTED, font=SMALL_FONT, anchor="e" if self.rtl else "w")
+        s_ = tk.Label(col, text=sub, bg=bg, fg=MUTED, font=SMALL_FONT, anchor="e" if self.rtl else "w",
+                      wraplength=240)
         s_.pack(fill="x")
-        for w in (r, top, s_):
+        for w in (r, col, badge, top, s_):
             w.bind("<Button-1>", lambda e, i=it["id"]: self.models_view(i))
 
     def models_view(self, mid):
@@ -15602,10 +15704,15 @@ class App:
         head = ttk.Frame(body, style="Card.TFrame")
         head.pack(fill="x")
         ttk.Label(head, text=T("mdl_active") if active else T("mdl_viewing"), style="Muted.TLabel").pack(anchor=self.E)
-        ttk.Label(body, text=it.get("name") or it["model"], style="CardTitle.TLabel", wraplength=520,
+        hb = ttk.Frame(body, style="Card.TFrame")
+        hb.pack(fill="x", pady=(4, 0))
+        provider_badge(hb, it["provider"], 46, CARD).pack(side=self.S, padx=(0, 10) if not self.rtl else (10, 0))
+        ht = ttk.Frame(hb, style="Card.TFrame")
+        ht.pack(side=self.S, fill="x", expand=True)
+        ttk.Label(ht, text=it.get("name") or it["model"], style="CardTitle.TLabel", wraplength=480,
                   justify=self.J).pack(anchor=self.E)
-        ttk.Label(body, text=f'{PROVIDERS.get(it["provider"], ("?",))[0]}  ·  {it["model"]}', style="Muted.TLabel",
-                  wraplength=520, justify=self.J).pack(anchor=self.E)
+        ttk.Label(ht, text=f'{PROVIDERS.get(it["provider"], ("?",))[0]}  ·  {it["model"]}', style="Muted.TLabel",
+                  wraplength=480, justify=self.J).pack(anchor=self.E)
         ttk.Label(body, text=T("mdl_does"), style="CardBold.TLabel").pack(anchor=self.E, pady=(10, 0))
         ttk.Label(body, text=model_note(it, ar), style="Card.TLabel", wraplength=520, justify=self.J).pack(anchor=self.E)
         calls = int(u.get("calls", 0))
@@ -15628,13 +15735,12 @@ class App:
         if u.get("last_err"):
             rows.append(("mdl_last_err", u["last_err"]))
         g = ttk.Frame(body, style="Card.TFrame")
-        g.pack(fill="x", pady=(8, 0))
+        g.pack(anchor=self.E, pady=(8, 0))
         for i, (k, v) in enumerate(rows):
             lc, vc = (1, 0) if self.rtl else (0, 1)
             ttk.Label(g, text=T(k), style="Muted.TLabel").grid(row=i, column=lc, sticky=self.E, padx=8, pady=1)
             ttk.Label(g, text=str(v), style="Card.TLabel", wraplength=340, justify=self.J).grid(
                 row=i, column=vc, sticky=self.E if False else ("e" if self.rtl else "w"), pady=1)
-        g.columnconfigure(0 if self.rtl else 1, weight=1)
         tasks = u.get("tasks") or {}
         if tasks:
             ttk.Label(body, text=T("mdl_used_for"), style="CardBold.TLabel").pack(anchor=self.E, pady=(10, 0))
