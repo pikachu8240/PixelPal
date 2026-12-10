@@ -1,5 +1,5 @@
 """
-pixel_pal_v25.pyw - Pixel Pal: a pixel-art desktop companion for Windows (v25).
+pixel_pal.py - Pixel Pal: a pixel-art desktop companion for Windows and macOS. Version 1.1.
 Copyright (c) 2026 Ahmed Hallawa. All rights reserved. See LICENSE.
 Version history is kept in the project doc "desktop-pet/versions.md".
 
@@ -210,7 +210,8 @@ except Exception:
     cv2 = None
 
 APP_NAME = "Pixel Pal"
-APP_VERSION = "v30"
+APP_VERSION = "1.1"        # semantic version: every change bumps it (1.1 -> 1.2 -> 1.3 ...)
+APP_BUILD = 31             # internal build counter
 HERE = (os.path.dirname(sys.executable) if getattr(sys, "frozen", False)
         else os.path.dirname(os.path.abspath(__file__)))
 # Installed copies keep their data outside the program folder, so updating, re-installing or moving the
@@ -2116,6 +2117,7 @@ TR = {
                   "All rights, including the idea, the design, the characters and the code, belong to the author, "
                   "Ahmed Hallawa. No part of this software may be copied, redistributed, sold or published without "
                   "the author's prior written permission."),
+    "ver_label": ("الإصدار {v}", "Version {v}"),
     "copy_line": ("© {y} أحمد حلاوة. جميع الحقوق محفوظة.", "© {y} Ahmed Hallawa. All rights reserved."),
     "about": ("عن البرنامج", "About"),
     "no_chars_yet": ("مفيش كاركترز لسه، ضيف واحد من صفحة الكاركترز", "No characters yet. Add one on the Characters page"),
@@ -17555,6 +17557,8 @@ class App:
                 txt = tk.Frame(row, bg=host["bg"])
                 txt.pack(side=start, fill="x", expand=True)
                 label(txt, T("copy_title"), ("Segoe UI Semibold", 13), bg=host["bg"], extra=150)
+                label(txt, APP_NAME + "  ·  " + T("ver_label", v=APP_VERSION), UI_FONT,
+                      fg=ACCENT, bg=host["bg"], extra=150, pady=(2, 0))
                 label(txt, T("copy_body"), UI_FONT, bg=host["bg"], extra=150, pady=(4, 0))
                 label(txt, T("copy_line", y=time.localtime().tm_year),
                       ("Segoe UI Semibold", 10), fg=ACCENT, bg=host["bg"], extra=150, pady=(6, 0))
@@ -18422,6 +18426,7 @@ class App:
         ab, body = self.card(cols[1], T("about"))
         ab.pack(fill="x", pady=(0, 12))
         ttk.Label(body, text=APP_NAME, style="CardBold.TLabel").pack(anchor=self.E)
+        ttk.Label(body, text=T("ver_label", v=APP_VERSION), style="Muted.TLabel").pack(anchor=self.E)
         ttk.Label(body, text=T("copy_title") + "\n" + T("copy_line", y=time.localtime().tm_year),
                   style="Muted.TLabel", wraplength=280, justify=self.J).pack(anchor=self.E, pady=(2, 6))
         ttk.Button(body, text=T("copy_h"), command=self.show_guide).pack(anchor=self.E)
@@ -20323,7 +20328,7 @@ def show_splash(seconds=2.6):
         round_rect(c, x1 + 60, y2 - 30, x2 - 60, y2 - 24, 3, fill=_hexmix(CARD, a1, 0.18), outline="")
         if bw > 6:
             round_rect(c, x1 + 60, y2 - 30, x1 + 60 + bw, y2 - 24, 3, fill=a2, outline="")
-        c.create_text(W / 2, y2 - 12, text="© Ahmed Hallawa", font=(UI_FONT, 8), fill=MUTED)
+        c.create_text(W / 2, y2 - 12, text="© Ahmed Hallawa  ·  " + T("ver_label", v=APP_VERSION), font=(UI_FONT, 8), fill=MUTED)
         if len(getattr(frame, "keep", [])) > 60:
             frame.keep = frame.keep[-6:]
         try:

@@ -1,0 +1,17 @@
+# build output
+build/
+dist/
+out/
+shots/
+*.spec
+PixelPal.iconset/
+PixelPal.icns
+__pycache__/
+*.pyc
+# local data and secrets: never commit
+pet_data.json
+pet_backups/
+pet_error.log
+selftest_report.txt
+*.key
+.env

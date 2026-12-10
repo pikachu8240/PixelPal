@@ -1,8 +1,10 @@
 name: Build Pixel Pal for macOS
 on:
   push:
-    branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     strategy:
@@ -110,3 +112,8 @@ jobs:
           path: |
             out/*
             shots/*
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
