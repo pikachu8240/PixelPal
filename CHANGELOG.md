@@ -27,6 +27,10 @@ First public version. It includes all the work done before it (internal builds v
 - "Missing Authentication header": the default model could be a batch-only model such as `gpt-4o-mini:batch`. Batch, embedding, moderation, whisper and tts models are no longer picked
 - Data is kept when updating (stored outside the program folder)
 
+### macOS
+- "Open when I log in" now works on Mac (a per-user login item), like "Open with Windows" does on Windows
+- The safe copy in `Documents/PixelPal_Backup` and the Models page work the same on Mac
+
 ### Known limits
 - API keys are not saved in the safe copy or export file, so enter them again after a clean install
 - Mac: no music detection, typing detection, window perching or tray icon yet

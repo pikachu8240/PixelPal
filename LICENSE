@@ -1,9 +1,86 @@
-Pixel Pal - Copyright (c) 2026 Ahmed Hallawa. All rights reserved.
+PIXEL PAL END-USER LICENSE AGREEMENT
+Copyright (c) 2026 Ahmed Hallawa. All rights reserved.
 
-The idea, the design, the characters and the code belong to Ahmed Hallawa.
+Pixel Pal was conceived, designed and developed by AHMED HALLAWA.
 
-You may download Pixel Pal and use it for yourself, for free, for personal and non-commercial use.
-Without written permission from the author you may not copy, redistribute, sell, publish,
-modify or build other products from the source code, the characters or the artwork.
+Please read this agreement. By downloading, installing or using Pixel Pal you agree to it.
+If you do not agree, do not install or use the software.
 
-The software is provided "as is", without warranty of any kind.
+1. DEFINITIONS
+   "Software"   Pixel Pal, in any version, including its installer, program files, characters,
+                artwork, animations, sounds, texts, chat content and documentation.
+   "Author"     Ahmed Hallawa.
+   "You"        the person who downloads, installs or uses the Software.
+   "Personal use"  use by you, for yourself, in your own home, study or work on your own devices.
+   "Commercial use"  any use meant to earn money or business advantage, including selling,
+                renting, bundling with a paid product, offering as a paid service, or using it
+                as part of a company's product or marketing.
+   "Source code"   the human-readable program files of the Software, which are not part of this
+                download.
+   "Third-party components"  open-source libraries included in the Software (see
+                THIRD_PARTY_NOTICES.md). They remain under their own licenses.
+
+2. OWNERSHIP
+   The Software, including the idea, the design, the characters, the artwork, the animations, the
+   texts and the code, belongs to the Author. The Software is licensed to you, not sold. No right
+   is given to you except those written in this agreement.
+
+3. WHAT YOU MAY DO
+   You may, free of charge:
+   a) download and install the Software on your own computers;
+   b) use it for personal use;
+   c) make a backup copy of the installer and of your own data;
+   d) share a link to this download page.
+
+4. WHAT YOU MAY NOT DO
+   Without the Author's written permission you may not:
+   a) sell, rent, lend, sublicense or otherwise make commercial use of the Software;
+   b) copy or redistribute the installer or the program files, in whole or in part, from any
+      place other than this download page;
+   c) modify the Software, or create other works based on it, including its characters and
+      artwork;
+   d) decompile, reverse engineer or extract the source code, characters or artwork, except where
+      the law gives you that right even if this agreement says otherwise;
+   e) remove or hide the Author's name, the copyright notice or this license;
+   f) use the Software in any way that breaks the law or harms other people.
+
+5. YOUR DATA AND PRIVACY
+   The Software keeps your settings, characters, statistics and backups on your own computer
+   (Windows: %APPDATA%\PixelPal and Documents\PixelPal_Backup; macOS: ~/Library/Application
+   Support/PixelPal). The Author does not receive them.
+   The Software connects to the internet only for features you use: weather, Wikipedia answers,
+   calendar links you add, and the AI model services whose API key you add yourself.
+   API keys stay on your computer, are not included in backup copies or exported files, and are
+   sent only to the service they belong to. Keep them private. You are responsible for any costs
+   charged by those services.
+   The Software counts key presses to know when you are typing; it never records which keys.
+
+6. THIRD-PARTY COMPONENTS
+   The Software includes open-source components. They stay under their own licenses, which are
+   listed in THIRD_PARTY_NOTICES.md. Nothing in this agreement limits your rights under them.
+
+7. UPDATES
+   The Author may release new versions. Installing a new version over an old one keeps your data.
+   Each version is licensed under the terms that come with it.
+
+8. NO WARRANTY
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+   WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. Prayer
+   times, calendar dates, calculations and answers given by the characters or by AI models are
+   for convenience and may contain errors; do not rely on them for important decisions.
+
+9. LIMITATION OF LIABILITY
+   TO THE MAXIMUM EXTENT ALLOWED BY LAW, THE AUTHOR IS NOT LIABLE FOR ANY LOSS OF DATA, LOST
+   PROFITS OR ANY INDIRECT, INCIDENTAL OR CONSEQUENTIAL DAMAGES ARISING FROM THE USE OR THE
+   INABILITY TO USE THE SOFTWARE, EVEN IF HE WAS TOLD THEY WERE POSSIBLE. Keep your own backups.
+
+10. TERMINATION
+   This agreement ends automatically if you break it. Then you must stop using the Software and
+   delete all copies. Sections 2, 8 and 9 continue after termination.
+
+11. PERMISSIONS AND CONTACT
+   For permission to do something this license does not allow (for example commercial use,
+   redistribution or a different license), contact the Author through his GitHub profile:
+   https://github.com/pikachu8240
+
+(c) 2026 Ahmed Hallawa. All rights reserved.
